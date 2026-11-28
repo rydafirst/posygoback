@@ -1,7 +1,7 @@
 import type { Permission } from "../../shared";
 import { z } from "zod";
 
-export const FILE_PURPOSES = ["KYC_DOCUMENT", "EVIDENCE_PHOTO", "PRODUCT_IMAGE", "LABEL_DOCUMENT", "GENERAL_ATTACHMENT", "PARTNER_EVIDENCE", "PROOF_OF_ADDRESS", "STOCK_COUNT"] as const;
+export const FILE_PURPOSES = ["KYC_DOCUMENT", "EVIDENCE_PHOTO", "PRODUCT_IMAGE", "LABEL_DOCUMENT", "GENERAL_ATTACHMENT", "PARTNER_EVIDENCE", "PROOF_OF_ADDRESS", "STOCK_COUNT", "COMPLIANCE_DOCUMENT"] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
 export type AllowedMime = "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "application/pdf" | "video/mp4" | "video/quicktime";
@@ -17,6 +17,7 @@ export const FILE_RULES: Record<FilePurpose, { mimes: readonly AllowedMime[]; ma
   PARTNER_EVIDENCE: { mimes: ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf", "video/mp4", "video/quicktime"], maxBytes: 100 * MB },
   PROOF_OF_ADDRESS: { mimes: ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"], maxBytes: 10 * MB },
   STOCK_COUNT: { mimes: ["video/mp4", "video/quicktime", "image/jpeg", "image/png", "image/heic"], maxBytes: 200 * MB },
+  COMPLIANCE_DOCUMENT: { mimes: ["application/pdf", "image/jpeg", "image/png", "image/webp"], maxBytes: 20 * MB },
 };
 
 export const FILE_ACCESS: Record<FilePurpose, { upload: Permission; view: Permission }> = {
@@ -28,6 +29,7 @@ export const FILE_ACCESS: Record<FilePurpose, { upload: Permission; view: Permis
   PARTNER_EVIDENCE: { upload: "partner.profile.manage", view: "partner.profile.manage" },
   PROOF_OF_ADDRESS: { upload: "partner.profile.manage", view: "partner.profile.manage" },
   STOCK_COUNT: { upload: "inventory.read", view: "inventory.read" },
+  COMPLIANCE_DOCUMENT: { upload: "tax.manage", view: "tax.manage" },
 };
 
 export const EXTENSIONS: Record<AllowedMime, string> = {

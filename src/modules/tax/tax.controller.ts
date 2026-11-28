@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 
 import type { AuthPrincipal, RequestMeta } from "../../common/auth/auth-principal";
 import { CurrentPrincipal, Meta, RequirePermission } from "../../common/auth/decorators";
 import { ZodValidationPipe } from "../../common/http/zod-validation.pipe";
 import {
+  type AttachTaxDocumentInput,
+  attachTaxDocumentSchema,
   type CreateTaxObligationInput,
   createTaxObligationSchema,
   type FileTaxDeadlineInput,
@@ -14,6 +16,7 @@ import {
   type UpdateTaxObligationInput,
   updateTaxObligationSchema,
 } from "../../shared";
+import { TaxDocumentsService } from "./tax-documents.service";
 import { TaxObligationsService } from "./tax-obligations.service";
 
 const uuid = new ParseUUIDPipe({ version: "4" });
@@ -22,7 +25,10 @@ const CountryCodePipe = new ZodValidationPipe(isoCountryCode);
 @RequirePermission("tax.manage")
 @Controller({ path: "admin/tax", version: "1" })
 export class AdminTaxController {
-  constructor(private readonly tax: TaxObligationsService) {}
+  constructor(
+    private readonly tax: TaxObligationsService,
+    private readonly documents: TaxDocumentsService,
+  ) {}
 
   @Get()
   overview() {
@@ -67,5 +73,22 @@ export class AdminTaxController {
   @Post("deadlines/:id/file")
   file(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(fileTaxDeadlineSchema)) input: FileTaxDeadlineInput, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
     return this.tax.file(principal, id, input, meta);
+  }
+
+  @Post("obligations/:id/documents")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  attach(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(attachTaxDocumentSchema)) input: AttachTaxDocumentInput, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    return this.documents.attach(principal, id, input, meta);
+  }
+
+  @Get("documents/:id/url")
+  documentUrl(@Param("id", uuid) id: string, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    return this.documents.downloadUrl(principal, id, meta);
+  }
+
+  @Delete("documents/:id")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeDocument(@Param("id", uuid) id: string, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    return this.documents.remove(principal, id, meta);
   }
 }

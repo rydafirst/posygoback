@@ -18,7 +18,7 @@ import {
 import { checklistFor } from "./tax-checklists";
 import { dayOf, isoDay, today } from "./tax-dates";
 import { TaxThresholdsService } from "./tax-thresholds.service";
-import { deadlineView, obligationView } from "./tax-views";
+import { deadlineView, OBLIGATION_INCLUDE, obligationView } from "./tax-views";
 
 const UPCOMING_DAYS = 90;
 const SOON_DAYS = 30;
@@ -64,7 +64,7 @@ export class TaxObligationsService {
     }
     const on = today();
     const [obligations, threshold] = await Promise.all([
-      this.prisma.taxObligation.findMany({ where: { countryCode }, include: { deadlines: true }, orderBy: [{ active: "desc" }, { createdAt: "asc" }] }),
+      this.prisma.taxObligation.findMany({ where: { countryCode }, include: OBLIGATION_INCLUDE, orderBy: [{ active: "desc" }, { createdAt: "asc" }] }),
       this.thresholds.forCountry(countryCode),
     ]);
     return { countryCode: country.code, countryName: country.name, obligations: obligations.map((obligation) => obligationView(obligation, on)), threshold };
@@ -190,7 +190,7 @@ export class TaxObligationsService {
   }
 
   private async obligation(id: string): Promise<TaxObligationView> {
-    const obligation = await this.prisma.taxObligation.findUniqueOrThrow({ where: { id }, include: { deadlines: true } });
+    const obligation = await this.prisma.taxObligation.findUniqueOrThrow({ where: { id }, include: OBLIGATION_INCLUDE });
     return obligationView(obligation, today());
   }
 

@@ -52,6 +52,15 @@ export interface TaxDeadlineView {
   daysLeft: number;
 }
 
+export const attachTaxDocumentSchema = z.object({ fileId: z.string().uuid(), name: z.string().trim().min(2).max(120) });
+export type AttachTaxDocumentInput = z.infer<typeof attachTaxDocumentSchema>;
+
+export interface TaxDocumentView {
+  id: string;
+  name: string;
+  uploadedAt: string;
+}
+
 export interface TaxObligationView {
   id: string;
   countryCode: string;
@@ -66,6 +75,7 @@ export interface TaxObligationView {
   active: boolean;
   next: TaxDeadlineView | null;
   history: TaxDeadlineView[];
+  documents: TaxDocumentView[];
 }
 
 export interface TaxThresholdView {

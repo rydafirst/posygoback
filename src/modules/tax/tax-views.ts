@@ -1,6 +1,8 @@
 import { daysUntil, type TaxDeadlineView, type TaxObligationView } from "../../shared";
-import type { TaxDeadline, TaxObligation } from "../../generated/prisma/client";
+import type { TaxDeadline, TaxDocument, TaxObligation } from "../../generated/prisma/client";
 import { isoDay } from "./tax-dates";
+
+export const OBLIGATION_INCLUDE = { deadlines: true, documents: { orderBy: { createdAt: "asc" } } } as const;
 
 type DeadlineWithObligation = TaxDeadline & { obligation: Pick<TaxObligation, "title" | "countryCode"> };
 
@@ -20,7 +22,7 @@ export function deadlineView(deadline: DeadlineWithObligation, on: string): TaxD
   };
 }
 
-export function obligationView(obligation: TaxObligation & { deadlines: TaxDeadline[] }, on: string): TaxObligationView {
+export function obligationView(obligation: TaxObligation & { deadlines: TaxDeadline[]; documents: TaxDocument[] }, on: string): TaxObligationView {
   const deadlines = obligation.deadlines.map((deadline) => deadlineView({ ...deadline, obligation }, on));
   return {
     id: obligation.id,
@@ -36,5 +38,6 @@ export function obligationView(obligation: TaxObligation & { deadlines: TaxDeadl
     active: obligation.active,
     next: deadlines.find((deadline) => deadline.status === "OPEN") ?? null,
     history: deadlines.filter((deadline) => deadline.status === "FILED").sort((a, b) => b.dueOn.localeCompare(a.dueOn)),
+    documents: obligation.documents.map((document) => ({ id: document.id, name: document.name, uploadedAt: document.createdAt.toISOString() })),
   };
 }
