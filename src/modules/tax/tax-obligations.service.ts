@@ -74,10 +74,12 @@ export class TaxObligationsService {
     await this.requireCountry(countryCode);
     const on = today();
     await this.prisma.$transaction(async (tx) => {
-      if ((await tx.taxObligation.count({ where: { countryCode } })) > 0) {
-        throw Errors.invalidTransition("This country already has obligations.");
+      const existing = new Set((await tx.taxObligation.findMany({ where: { countryCode }, select: { title: true } })).map((obligation) => obligation.title));
+      const missing = checklistFor(countryCode).filter((item) => !existing.has(item.title));
+      if (missing.length === 0) {
+        throw Errors.invalidTransition("This country already has every checklist item.");
       }
-      for (const item of checklistFor(countryCode)) {
+      for (const item of missing) {
         const { firstDueOn, ...fields } = item;
         await this.insert(tx, principal, countryCode, { ...fields, firstDueOn: firstDueOn?.(on) });
       }
