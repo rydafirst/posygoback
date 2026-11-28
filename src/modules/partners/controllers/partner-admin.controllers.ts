@@ -43,6 +43,7 @@ import { PartnerFinanceService } from "../admin/partner-finance.service";
 import { PartnerReviewsService } from "../admin/partner-reviews.service";
 import { PartnerStatementService } from "../ledger/partner-statement.service";
 import { PartnerProfileChangesService } from "../portal/partner-profile-changes.service";
+import { ApplicantInvitationsService } from "../public/applicant-invitations.service";
 import { MysteryOrdersService } from "../trust/mystery-orders.service";
 import { PartnerScorecardService } from "../trust/partner-scorecard.service";
 import { PartnerSecuritiesService } from "../admin/partner-securities.service";
@@ -69,6 +70,7 @@ export class AdminPartnersController {
     private readonly counts: StockCountsService,
     private readonly mystery: MysteryOrdersService,
     private readonly profileChanges: PartnerProfileChangesService,
+    private readonly applicantInvitations: ApplicantInvitationsService,
   ) {}
 
   @RequirePermission("partners.read")
@@ -96,6 +98,15 @@ export class AdminPartnersController {
   @HttpCode(HttpStatus.ACCEPTED)
   async inviteLead(@Param("id", uuid) id: string, @Body(body(partnerTeamInviteSchema)) input: { email: string }, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
     await this.partners.inviteLead(principal, id, input.email, meta);
+    return { status: "INVITED" };
+  }
+
+  @RequirePermission("partners.manage")
+  @Throttle(THROTTLE.authStrict)
+  @Post(":id/applicant-invitation")
+  @HttpCode(HttpStatus.ACCEPTED)
+  async resendApplicantInvitation(@Param("id", uuid) id: string, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    await this.applicantInvitations.resend(await this.partners.scoped(principal, id), meta);
     return { status: "INVITED" };
   }
 

@@ -48,6 +48,7 @@ import { PartnerVerificationService } from "./portal/partner-verification.servic
 import { ConnectAccountEvents } from "./providers/connect-account-events";
 import { PAYOUT_GATEWAY } from "./providers/partner-services.port";
 import { PARTNER_SERVICE_PROVIDERS } from "./providers/partner-services.providers";
+import { ApplicantInvitationsService } from "./public/applicant-invitations.service";
 import { PartnerApplicationsService } from "./public/partner-applications.service";
 import { PartnerPublicService } from "./public/partner-public.service";
 import { MysteryOrdersService } from "./trust/mystery-orders.service";
@@ -93,6 +94,7 @@ import { TrustService } from "./trust/trust.service";
     PartnerIdentityService,
     PartnerPayoutAccountService,
     PartnerApplicationsService,
+    ApplicantInvitationsService,
     PartnerPublicService,
     PartnerStatementService,
     PartnerScorecardService,

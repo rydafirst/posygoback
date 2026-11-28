@@ -13,6 +13,7 @@ import { PartnerLedgerService } from "../ledger/partner-ledger.service";
 import { PartnerEmails } from "../partner-emails";
 import { PartnerNotifierService } from "../partner-notifier.service";
 import { PartnerPayoutAccountService } from "../portal/partner-payout-account.service";
+import { ApplicantInvitationsService } from "../public/applicant-invitations.service";
 
 export interface UpkeepSummary {
   holdbacksReleased: number;
@@ -24,6 +25,7 @@ export interface UpkeepSummary {
   proofsPurged: number;
   payoutsRetried: number;
   payoutAccountsClosed: number;
+  invitationsResent: number;
 }
 
 interface DueHoldback {
@@ -49,6 +51,7 @@ export class PartnerUpkeepService {
     private readonly files: FilesService,
     private readonly payoutAccounts: PartnerPayoutAccountService,
     private readonly audit: AuditService,
+    private readonly applicantInvitations: ApplicantInvitationsService,
   ) {}
 
   async run(today: Date = startOfUtcDay(new Date())): Promise<UpkeepSummary> {
@@ -59,7 +62,8 @@ export class PartnerUpkeepService {
     const proofsPurged = await this.purgeProofs(today);
     const payoutsRetried = await this.retryPayouts();
     const payoutAccountsClosed = await this.payoutAccounts.closeSettled();
-    return { holdbacksReleased, ...insurance, countsMissed, tiersRaised, proofsPurged, payoutsRetried, payoutAccountsClosed };
+    const invitationsResent = await this.applicantInvitations.resendExpired();
+    return { holdbacksReleased, ...insurance, countsMissed, tiersRaised, proofsPurged, payoutsRetried, payoutAccountsClosed, invitationsResent };
   }
 
   async raiseTiers(): Promise<number> {
