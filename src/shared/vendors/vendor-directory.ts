@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AccountControlView } from "../access/account-control";
 import type { Role } from "../access/roles";
+import type { SellerRequirementsView } from "../compliance/seller-requirements";
 import type { VerificationStatus } from "../onboarding/verification.schema";
 
 export const VENDOR_STAGES = ["SIGNED_UP", "VERIFYING", "VERIFIED", "LIVE", "SUSPENDED"] as const;
@@ -128,4 +129,5 @@ export interface VendorDetailView {
   unitsInStorage: number;
   products: ProductRowView[];
   control: AccountControlView;
+  sellingDetails: SellerRequirementsView[];
 }

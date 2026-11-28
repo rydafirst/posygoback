@@ -23,6 +23,7 @@ import { FilesService } from "../../files/files.service";
 import { PartnerCapacityService } from "../../partners/operations/partner-capacity.service";
 import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service";
 import type { PostingResult } from "../../finance/wallets/wallet-ledger.service";
+import { SellerRequirementsService } from "../../onboarding/requirements/seller-requirements.service";
 import { vendorIdOf } from "../../onboarding/scope";
 import { VendorStandingService } from "../../onboarding/vendor-standing.service";
 import { fromDateOnly, toDateOnly, todayIso, uniqueViolationModel } from "../scope";
@@ -52,6 +53,7 @@ export class VendorInboundService {
     private readonly alerts: WalletAlertsService,
     private readonly audit: AuditService,
     private readonly owners: InboundAlertsService,
+    private readonly requirements: SellerRequirementsService,
   ) {}
 
   list(country: SellerCountry): Promise<InboundSummaryView[]> {
@@ -213,6 +215,7 @@ export class VendorInboundService {
       throw Errors.invalidTransition("That warehouse isn't taking deliveries right now. Edit the shipment to choose another.");
     }
     await this.capacity.assertCanAccept(tx, warehouse.id, existing.id);
+    await this.requirements.assertComplete(tx, existing.vendorId, existing.countryCode);
   }
 
   async postMessage(principal: AuthPrincipal, inboundId: string, body: string, meta: RequestMeta): Promise<InboundDetailView> {

@@ -27,6 +27,7 @@ export * from "./stock/inventory.schema";
 export * from "./stock/storage-boxes.schema";
 export * from "./stock/receiving-hubs";
 export * from "./tax/tax.schema";
+export * from "./compliance/seller-requirements";
 export * from "./staff/staff.schema";
 export * from "./finance/fee-schedule";
 export * from "./finance/wallet.schema";

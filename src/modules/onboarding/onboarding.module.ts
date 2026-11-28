@@ -15,6 +15,8 @@ import { StandardAgreementsPublisher } from "./agreements/standard-agreements.pu
 import { LegalDocumentsRepository } from "./agreements/legal-documents.repository";
 import { VendorCountriesController } from "./countries/vendor-countries.controller";
 import { VendorCountriesService } from "./countries/vendor-countries.service";
+import { SellerRequirementsController } from "./requirements/seller-requirements.controller";
+import { SellerRequirementsService } from "./requirements/seller-requirements.service";
 import { InvitationsService } from "./team/invitations.service";
 import { InvitationsController, TeamController } from "./team/team.controllers";
 import { TeamService } from "./team/team.service";
@@ -38,6 +40,7 @@ import { VerificationStore } from "./verification/verification.store";
     TeamController,
     InvitationsController,
     VendorCountriesController,
+    SellerRequirementsController,
     VendorActivationController,
     AdminActivationFeesController,
   ],
@@ -54,12 +57,13 @@ import { VerificationStore } from "./verification/verification.store";
     TeamService,
     InvitationsService,
     VendorCountriesService,
+    SellerRequirementsService,
     VendorStandingService,
     ActivationNoticesService,
     ActivationPaymentsService,
     ActivationFeeRepository,
     ActivationFeesService,
   ],
-  exports: [VendorStandingService, VendorActivationService],
+  exports: [VendorStandingService, VendorActivationService, SellerRequirementsService],
 })
 export class OnboardingModule {}

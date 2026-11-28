@@ -5,7 +5,7 @@ import type { AuthPrincipal } from "../../common/auth/auth-principal";
 import { Errors } from "../../common/http/app-exception";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma, User, VendorVerification, Wallet } from "../../generated/prisma/client";
-import { DIRECTORY_PAGE_SIZE, type DirectoryPage, type VendorDetailView, type VendorDirectoryQuery, type VendorRowView, vendorStage } from "../../shared";
+import { DIRECTORY_PAGE_SIZE, type DirectoryPage, sellerRequirementsView, type VendorDetailView, type VendorDirectoryQuery, type VendorRowView, vendorStage } from "../../shared";
 import { warehouseCountryScope } from "../stock/scope";
 import { vendorSearchWhere, vendorStageWhere } from "./directory-filters";
 import { ProductDirectoryService } from "./product-directory.service";
@@ -22,7 +22,7 @@ const ROW_INCLUDE = {
 const DETAIL_INCLUDE = {
   users: { orderBy: { createdAt: "asc" } },
   verification: true,
-  countries: { orderBy: [{ createdAt: "asc" }, { countryCode: "asc" }] },
+  countries: { orderBy: [{ createdAt: "asc" }, { countryCode: "asc" }], include: { requirements: { select: { key: true, value: true, notRequired: true } } } },
   wallets: { select: { currency: true, balanceMinor: true } },
   country: { select: { currency: true } },
   _count: { select: { products: true, inboundShipments: true, orders: true } },
@@ -102,6 +102,7 @@ export class VendorDirectoryService {
         decidedAt: vendor.verification?.decidedAt?.toISOString() ?? null,
       },
       countries: [vendor.countryCode, ...vendor.countries.map((entry) => entry.countryCode).filter((code) => code !== vendor.countryCode)],
+      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements)),
       wallet: walletIn(vendor.wallets, vendor.country.currency),
       counts: { products: vendor._count.products, inboundShipments: vendor._count.inboundShipments, orders: vendor._count.orders },
       unitsInStorage: unitsFor(vendor.id),
