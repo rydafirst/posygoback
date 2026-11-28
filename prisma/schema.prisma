@@ -2995,6 +2995,13 @@ enum DeliveryPreference {
   @@map("delivery_preference")
 }
 
+enum TaxStage {
+  BEFORE_TRADING
+  ONGOING
+
+  @@map("tax_stage")
+}
+
 enum TaxCadence {
   ONCE
   MONTHLY
@@ -3017,6 +3024,7 @@ model TaxObligation {
   title       String        @db.VarChar(120)
   authority   String        @db.VarChar(120)
   description String        @db.VarChar(1000)
+  stage       TaxStage      @default(ONGOING)
   cadence     TaxCadence
   dueRule     String        @map("due_rule") @db.VarChar(200)
   guidanceUrl String?       @map("guidance_url") @db.VarChar(500)

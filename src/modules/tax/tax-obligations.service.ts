@@ -33,22 +33,29 @@ export class TaxObligationsService {
 
   async overview(): Promise<TaxOverviewView> {
     const on = today();
-    const [countries, open, thresholds] = await Promise.all([
+    const [countries, open, setup, thresholds] = await Promise.all([
       this.prisma.country.findMany({ select: { code: true, name: true, _count: { select: { taxObligations: { where: { active: true } } } } }, orderBy: { name: "asc" } }),
       this.prisma.taxDeadline.findMany({
         where: { status: "OPEN", obligation: { active: true } },
         include: { obligation: { select: { title: true, countryCode: true } } },
         orderBy: { dueOn: "asc" },
       }),
+      this.prisma.taxObligation.findMany({
+        where: { active: true, stage: "BEFORE_TRADING" },
+        select: { countryCode: true, _count: { select: { deadlines: { where: { status: "FILED" } } } } },
+      }),
       this.thresholds.all(),
     ]);
     const deadlines = open.map((deadline) => deadlineView(deadline, on));
     const summaries: TaxCountrySummary[] = countries.map((country) => {
       const mine = deadlines.filter((deadline) => deadline.countryCode === country.code);
+      const steps = setup.filter((step) => step.countryCode === country.code);
       return {
         countryCode: country.code,
         countryName: country.name,
         obligations: country._count.taxObligations,
+        setupTotal: steps.length,
+        setupDone: steps.filter((step) => step._count.deadlines > 0).length,
         overdue: mine.filter((deadline) => deadline.daysLeft < 0).length,
         dueSoon: mine.filter((deadline) => deadline.daysLeft >= 0 && deadline.daysLeft <= SOON_DAYS).length,
         nextDueOn: mine[0]?.dueOn ?? null,
@@ -158,6 +165,31 @@ export class TaxObligationsService {
       );
     });
     return this.obligation(obligation.id);
+  }
+
+  async complete(principal: AuthPrincipal, obligationId: string, input: FileTaxDeadlineInput, meta: RequestMeta): Promise<TaxObligationView> {
+    const obligation = await this.prisma.taxObligation.findUnique({ where: { id: obligationId }, include: { deadlines: { where: { status: "OPEN" }, orderBy: { dueOn: "asc" }, take: 1 } } });
+    if (!obligation) {
+      throw Errors.notFound();
+    }
+    const [open] = obligation.deadlines;
+    if (open) {
+      return this.file(principal, open.id, input, meta);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const done = await tx.taxDeadline
+        .create({ data: { obligationId, dueOn: dayOf(input.filedOn), status: "FILED", filedOn: dayOf(input.filedOn), reference: input.reference ?? null, note: input.note ?? null, filedBy: principal.userId }, select: { id: true } })
+        .catch(this.sameDay);
+      const following = obligation.active ? nextDueOn(obligation.cadence, input.filedOn) : null;
+      if (following) {
+        await this.addDeadline(tx, obligationId, following);
+      }
+      await this.audit.record(
+        { actor: this.actor(principal), action: "tax.obligation_done", resourceType: "tax_deadline", resourceId: done.id, countryCode: obligation.countryCode, after: { ...input, nextDueOn: following }, meta },
+        tx,
+      );
+    });
+    return this.obligation(obligationId);
   }
 
   private async insert(tx: DatabaseClient, principal: AuthPrincipal, countryCode: string, input: CreateTaxObligationInput): Promise<string> {

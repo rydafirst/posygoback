@@ -30,6 +30,7 @@ export function obligationView(obligation: TaxObligation & { deadlines: TaxDeadl
     title: obligation.title,
     authority: obligation.authority,
     description: obligation.description,
+    stage: obligation.stage,
     cadence: obligation.cadence,
     dueRule: obligation.dueRule,
     guidanceUrl: obligation.guidanceUrl,

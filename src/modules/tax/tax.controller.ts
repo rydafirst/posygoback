@@ -70,6 +70,11 @@ export class AdminTaxController {
     return this.tax.move(principal, id, input, meta);
   }
 
+  @Post("obligations/:id/complete")
+  complete(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(fileTaxDeadlineSchema)) input: FileTaxDeadlineInput, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    return this.tax.complete(principal, id, input, meta);
+  }
+
   @Post("deadlines/:id/file")
   file(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(fileTaxDeadlineSchema)) input: FileTaxDeadlineInput, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
     return this.tax.file(principal, id, input, meta);

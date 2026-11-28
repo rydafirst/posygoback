@@ -10,6 +10,14 @@ export const TAX_CADENCE_LABELS: Record<TaxCadence, string> = {
   YEARLY: "Every year",
 };
 
+export const TAX_STAGES = ["BEFORE_TRADING", "ONGOING"] as const;
+export type TaxStage = (typeof TAX_STAGES)[number];
+
+export const TAX_STAGE_LABELS: Record<TaxStage, string> = {
+  BEFORE_TRADING: "Before you start",
+  ONGOING: "Once you're trading",
+};
+
 export const TAX_REMINDER_DAYS = [30, 7, 1] as const;
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-31");
@@ -19,6 +27,7 @@ export const createTaxObligationSchema = z.object({
   title: z.string().trim().min(3).max(120),
   authority: z.string().trim().min(2).max(120),
   description: z.string().trim().min(3).max(1000),
+  stage: z.enum(TAX_STAGES).optional(),
   cadence: z.enum(TAX_CADENCES),
   dueRule: z.string().trim().min(3).max(200),
   guidanceUrl: z.string().trim().url().max(500).optional(),
@@ -67,6 +76,7 @@ export interface TaxObligationView {
   title: string;
   authority: string;
   description: string;
+  stage: TaxStage;
   cadence: TaxCadence;
   dueRule: string;
   guidanceUrl: string | null;
@@ -91,6 +101,8 @@ export interface TaxCountrySummary {
   countryCode: string;
   countryName: string;
   obligations: number;
+  setupTotal: number;
+  setupDone: number;
   overdue: number;
   dueSoon: number;
   nextDueOn: string | null;
