@@ -102,6 +102,20 @@ export class FulfilmentService {
     return principal.partnerId ? { ...view, charges: null, rates: view.rates.map((rate) => ({ ...rate, chargeMinor: null })) } : view;
   }
 
+  async open(principal: AuthPrincipal, orderId: string, meta: RequestMeta): Promise<OrderDetailView> {
+    const view = await this.detail(principal, orderId);
+    await this.audit.record({
+      actor: actorOf(principal),
+      action: "order.viewed",
+      resourceType: "order",
+      resourceId: orderId,
+      vendorId: view.vendorId,
+      countryCode: view.countryCode,
+      meta,
+    });
+    return view;
+  }
+
   async resetScans(principal: AuthPrincipal, orderId: string): Promise<OrderDetailView> {
     await this.scans.reset(principal, orderId);
     return this.detail(principal, orderId);

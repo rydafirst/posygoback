@@ -169,8 +169,8 @@ export class WarehouseOrdersController {
 
   @RequirePermission("orders.read")
   @Get(":id")
-  detail(@Param("id", uuid) id: string, @CurrentPrincipal() principal: AuthPrincipal) {
-    return this.fulfilment.detail(principal, id);
+  detail(@Param("id", uuid) id: string, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    return this.fulfilment.open(principal, id, meta);
   }
 
   @RequirePermission("orders.fulfil")
