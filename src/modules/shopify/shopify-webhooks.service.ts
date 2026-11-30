@@ -20,7 +20,7 @@ export class ShopifyWebhooksService {
       case "app/uninstalled":
         await this.prisma.shopifyShop.updateMany({
           where: { shopDomain },
-          data: { uninstalledAt: new Date(), accessTokenEncrypted: null, fulfillmentServiceId: null, locationId: null },
+          data: { uninstalledAt: new Date(), accessTokenEncrypted: null, refreshTokenEncrypted: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null, fulfillmentServiceId: null, locationId: null },
         });
         return;
       case "app/scopes_update":

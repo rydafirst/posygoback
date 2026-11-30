@@ -5,11 +5,11 @@ import { APP_CONFIG } from "../../config/config.module";
 import type { AppConfig } from "../../config/config.schema";
 import { PrismaService } from "../../database/prisma.service";
 import type { ShopifyShop } from "../../generated/prisma/client";
-import { FieldEncryptionService } from "../../infrastructure/crypto/field-encryption.service";
 import type { IntegrationAccountView, ShopifyConnectInput, ShopifyShopView, ShopifyWaitingOrderView } from "../../shared";
 import { type ApiClient, ApiKeysService } from "../orders/integration/api-keys.service";
 import { IntegrationCatalogService } from "../orders/integration/integration-catalog.service";
 import { ShopifyAdminClient, ShopifyApiError, type ShopifyUserError, userErrorMessage } from "./shopify-admin.client";
+import { ShopifyTokensService } from "./shopify-tokens.service";
 import { CREATE_FULFILMENT_SERVICE, DELETE_FULFILMENT_SERVICE, FULFILMENT_SERVICES, UNSUBMITTED_FULFILMENT_ORDERS } from "./shopify-queries";
 
 export const SHOPIFY_SERVICE_NAME = "Posygo";
@@ -45,16 +45,12 @@ function hasScopes(granted: string): boolean {
   return REQUIRED_SCOPES.every((scope) => scopes.has(scope));
 }
 
-export function tokenContext(shopDomain: string): string {
-  return `shopify_shops.access_token:${shopDomain}`;
-}
-
 @Injectable()
 export class ShopifyShopsService {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly prisma: PrismaService,
-    private readonly encryption: FieldEncryptionService,
+    private readonly tokens: ShopifyTokensService,
     private readonly shopify: ShopifyAdminClient,
     private readonly keys: ApiKeysService,
     private readonly catalog: IntegrationCatalogService,
@@ -64,12 +60,12 @@ export class ShopifyShopsService {
     const existing = await this.prisma.shopifyShop.findUnique({ where: { shopDomain } });
     if (!existing?.accessTokenEncrypted || existing.uninstalledAt || !hasScopes(existing.scopes)) {
       const token = await this.exchange(shopDomain, sessionToken);
+      const stored = this.tokens.stored(shopDomain, token);
       await this.prisma.shopifyShop.upsert({
         where: { shopDomain },
-        create: { shopDomain, accessTokenEncrypted: this.encryption.encrypt(token.accessToken, tokenContext(shopDomain)), scopes: token.scope },
+        create: { shopDomain, ...stored },
         update: {
-          accessTokenEncrypted: this.encryption.encrypt(token.accessToken, tokenContext(shopDomain)),
-          scopes: token.scope,
+          ...stored,
           uninstalledAt: null,
           installedAt: existing?.uninstalledAt ? new Date() : undefined,
         },
@@ -89,7 +85,7 @@ export class ShopifyShopsService {
       throw Errors.validation({ country: ["Your Posygo account doesn't store stock in this country yet"] });
     }
     const shop = await this.installed(shopDomain);
-    const accessToken = this.accessToken(shop);
+    const accessToken = await this.tokens.current(shop);
     const service = shop.fulfillmentServiceId && shop.locationId ? { id: shop.fulfillmentServiceId, locationId: shop.locationId } : await this.ensureService(shop.shopDomain, accessToken);
     await this.prisma.shopifyShop.update({
       where: { id: shop.id },
@@ -101,7 +97,7 @@ export class ShopifyShopsService {
   async disconnect(shopDomain: string): Promise<ShopifyShopView> {
     const shop = await this.installed(shopDomain);
     if (shop.fulfillmentServiceId) {
-      const result = await this.call<DeletedService>(shop.shopDomain, this.accessToken(shop), DELETE_FULFILMENT_SERVICE, { id: shop.fulfillmentServiceId });
+      const result = await this.call<DeletedService>(shop.shopDomain, await this.tokens.current(shop), DELETE_FULFILMENT_SERVICE, { id: shop.fulfillmentServiceId });
       const problem = userErrorMessage(result.fulfillmentServiceDelete.userErrors);
       if (problem) {
         throw Errors.invalidTransition(`Shopify couldn't remove the Posygo location: ${problem}`);
@@ -116,14 +112,7 @@ export class ShopifyShopsService {
     if (!shop?.accessTokenEncrypted || shop.uninstalledAt || !shop.vendorId || !shop.apiKey || shop.apiKey.revokedAt || !shop.country) {
       return null;
     }
-    return { shop, accessToken: this.accessToken(shop), client: { keyId: shop.apiKey.keyId, apiKeyId: shop.apiKey.id, vendorId: shop.vendorId } };
-  }
-
-  accessToken(shop: ShopifyShop): string {
-    if (!shop.accessTokenEncrypted) {
-      throw Errors.invalidTransition("Open the Posygo app in Shopify again to reconnect it.");
-    }
-    return this.encryption.decrypt(shop.accessTokenEncrypted, tokenContext(shop.shopDomain));
+    return { shop, accessToken: await this.tokens.current(shop), client: { keyId: shop.apiKey.keyId, apiKeyId: shop.apiKey.id, vendorId: shop.vendorId } };
   }
 
   private async view(shopDomain: string): Promise<ShopifyShopView> {
@@ -155,7 +144,7 @@ export class ShopifyShopsService {
 
   private async waiting(shop: ShopifyShop): Promise<ShopifyWaitingOrderView[]> {
     try {
-      const data = await this.shopify.graphql<UnsubmittedOrders>(shop.shopDomain, this.accessToken(shop), UNSUBMITTED_FULFILMENT_ORDERS, { locationIds: [shop.locationId] });
+      const data = await this.shopify.graphql<UnsubmittedOrders>(shop.shopDomain, await this.tokens.current(shop), UNSUBMITTED_FULFILMENT_ORDERS, { locationIds: [shop.locationId] });
       const orders = new Map<string, ShopifyWaitingOrderView>();
       for (const node of data.assignedFulfillmentOrders.nodes.filter((order) => order.status === "OPEN")) {
         orders.set(node.orderId, { orderName: node.orderName, orderId: node.orderId.split("/").pop() ?? "" });
@@ -216,7 +205,7 @@ export class ShopifyShopsService {
       return await this.shopify.graphql<T>(shopDomain, accessToken, query, variables);
     } catch (error) {
       if (error instanceof ShopifyApiError && error.unauthorised) {
-        await this.prisma.shopifyShop.update({ where: { shopDomain }, data: { accessTokenEncrypted: null } });
+        await this.prisma.shopifyShop.update({ where: { shopDomain }, data: this.tokens.cleared() });
       }
       throw this.translate(error);
     }

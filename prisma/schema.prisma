@@ -3306,6 +3306,9 @@ model ShopifyShop {
   id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   shopDomain           String    @unique(map: "shopify_shops_domain_unique") @map("shop_domain") @db.VarChar(255)
   accessTokenEncrypted String?   @map("access_token_encrypted")
+  refreshTokenEncrypted String?  @map("refresh_token_encrypted")
+  accessTokenExpiresAt DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
   scopes               String    @default("") @db.VarChar(500)
   vendorId             String?   @map("vendor_id") @db.Uuid
   apiKeyId             String?   @map("api_key_id") @db.Uuid
