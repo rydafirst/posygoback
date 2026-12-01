@@ -55,9 +55,9 @@ export class SessionService {
       if (!session) {
         return { decision: "INVALID" as const };
       }
-      const decision = decideRotation(session, this.hasher.sha256(parsed.secret), new Date(), this.hasher);
+      const decision = decideRotation(session, { hash: this.hasher.sha256(parsed.secret), userAgent: meta.userAgent }, new Date(), this.hasher);
       if (decision === "REUSE_DETECTED") {
-        await this.revokeAllForUser(session.userId, "refresh_reuse", tx);
+        await tx.session.update({ where: { id: session.id }, data: { revokedAt: new Date(), revokedReason: "refresh_reuse" } });
         return { decision, userId: session.userId };
       }
       if (decision !== "ROTATE") {
@@ -81,6 +81,7 @@ export class SessionService {
       return outcome.issued;
     }
     if (outcome.decision === "REUSE_DETECTED") {
+      await this.markRevokedInCache(parsed.sessionId);
       throw new RefreshReuseDetected(outcome.userId);
     }
     if (outcome.decision === "SUPERSEDED") {

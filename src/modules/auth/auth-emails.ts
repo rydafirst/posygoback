@@ -109,9 +109,9 @@ export const AuthEmails = {
   sessionTheft: (to: string, webUrl: string): EmailMessage => ({
     to,
     kind: "auth.session_theft",
-    subject: "We signed you out everywhere",
+    subject: "We signed out one of your browsers",
     text: sign(
-      `An old sign-in token was used again, which can mean it was stolen. To be safe we signed out every session on your account.\n\nSign in again, and change your password if you didn't expect this.`,
+      `A sign-in to your account was used from a browser we didn't expect, so we signed that browser out to keep your account safe. Your other devices are still signed in.\n\nIf that was you, just sign in again. If not, change your password.`,
     ),
     action: { label: "Sign in", url: `${webUrl}/login` },
   }),
