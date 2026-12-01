@@ -9,6 +9,8 @@ import { AuditService } from "../../infrastructure/audit/audit.service";
 import { EMAIL_TRANSPORT, type EmailMessage, type EmailTransport } from "../../infrastructure/email/email.port";
 import { fillOutreach, OUTREACH_LIMITS, type OutreachDesign, type OutreachSendResultView, type OutreachSkip, type SendOutreachInput } from "../../shared";
 import { renderBrandPitch } from "./brand-pitch-email";
+import { renderCreatorPartner } from "./creator-partner-email";
+import type { DesignedEmail } from "./outreach-email-parts";
 import { OutreachOptOutsService } from "./outreach-opt-outs.service";
 
 export const OUTREACH_PACING_MS = Symbol("OUTREACH_PACING_MS");
@@ -18,6 +20,7 @@ interface Recipient {
   email: string | null;
   business: string;
   contactName: string | null;
+  country: string;
 }
 
 function startOfDay(now: Date): Date {
@@ -79,11 +82,16 @@ export class OutreachSenderService {
   }
 
   private designed(design: OutreachDesign | undefined, contact: Recipient, stopUrl: string): Pick<EmailMessage, "html" | "inlineImages"> {
-    if (design !== "brand-pitch") {
-      return {};
+    const email = design ? this.render(design, contact, stopUrl) : null;
+    return email ? { html: email.html, inlineImages: email.images } : {};
+  }
+
+  private render(design: OutreachDesign, contact: Recipient, stopUrl: string): DesignedEmail {
+    const siteUrl = this.config.WEB_PUBLIC_URL;
+    if (design === "creator-partner") {
+      return renderCreatorPartner({ creator: contact.business, name: contact.contactName, country: contact.country, stopUrl, siteUrl });
     }
-    const email = renderBrandPitch({ business: contact.business, name: contact.contactName, stopUrl, siteUrl: this.config.WEB_PUBLIC_URL });
-    return { html: email.html, inlineImages: email.images };
+    return renderBrandPitch({ business: contact.business, name: contact.contactName, stopUrl, siteUrl });
   }
 
   private async deliver(

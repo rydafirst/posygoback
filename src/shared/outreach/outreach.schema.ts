@@ -10,7 +10,7 @@ export const OUTREACH_LIMITS = { perSend: 50, perDay: 150 } as const;
 
 export const OUTREACH_FIELDS = ["{business}", "{name}", "{city}", "{country}"] as const;
 
-export const OUTREACH_DESIGNS = ["brand-pitch"] as const;
+export const OUTREACH_DESIGNS = ["brand-pitch", "creator-partner"] as const;
 export type OutreachDesign = (typeof OUTREACH_DESIGNS)[number];
 
 const optionalText = (max: number) =>
@@ -138,6 +138,31 @@ export function fillOutreach(template: string, contact: Fillable): string {
 }
 
 export const OUTREACH_TEMPLATES: readonly OutreachTemplate[] = [
+  {
+    id: "creator-partner",
+    title: "Creator abroad: promote and run a hub (designed email)",
+    subject: "{business}, I think we can make money together",
+    design: "creator-partner",
+    body: `Hi {name},
+
+I'm Tolu, a Nigerian founder based in the UK. I came across {business} and love how you show our people's life in {country}. I've spotted a gap in the market, and I think your audience is the key to closing it.
+
+Nigerian businesses already sell to customers in {country}, our people abroad. But every order travels alone from Lagos. The customer waits two weeks and often pays import duties at her own door. Many never order again.
+
+So I built Posygo. Sellers send their stock once, in bulk, to a hub in their customers' country. Orders are packed there and delivered in 2-3 days, with no duties at the door.
+
+Here's how we can make money together:
+1. Be the Posygo hub in {country}. Store sellers' stock at home and pack their orders with our app. You keep 70% of the storage, receiving and packing fees, and the first partner in each country gets an extra 5%. No deposit and no cost to join.
+2. Bring the sellers. Many of the people who watch you run businesses, or buy from businesses back home. The sellers who join through you send their stock to the hub in {country}, so more sellers means more orders for you to pack, and more you earn.
+
+Can we talk for 15 minutes this week? Message me on WhatsApp: https://wa.me/447350162342. Or simply reply to this email.
+
+Your audience trusts you, and I'd love to build this with you in {country}.
+
+Best regards,
+Tolulope Olonibua
+Founder, Posygo Ltd`,
+  },
   {
     id: "brand",
     title: "Brand selling abroad (designed email)",
