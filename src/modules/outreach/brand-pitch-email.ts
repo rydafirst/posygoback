@@ -30,12 +30,12 @@ const STEPS: readonly Step[] = [
     image: "deliver.gif",
     alt: "A courier walks the parcel to the customer's door: delivered on day 2",
     label: "3 · Delivered locally",
-    title: "Your customer gets it in 2–3 days, with no duties at the door.",
+    title: "Your customer gets it in days, with no duties at the door.",
   },
 ];
 
 const BENEFITS: readonly Pill[] = [
-  { text: "2–3 day delivery", background: COLOUR.yellow, colour: COLOUR.ink },
+  { text: "Delivered in days", background: COLOUR.yellow, colour: COLOUR.ink },
   { text: "No customs charge for customers", background: COLOUR.pink, colour: COLOUR.ink },
   { text: "Local delivery prices", background: COLOUR.sky, colour: COLOUR.ink },
   { text: "Every order tracked from Lagos", background: COLOUR.lime, colour: COLOUR.ink },
@@ -85,5 +85,5 @@ ${row(pills(BENEFITS), "10px 28px 0", "line-height:44px")}
 ${callToAction(`Can I show you how it would work for ${fields.business}?`, "Send me a message on WhatsApp and I'll walk you through it. Or simply reply to this email.", brandPitchWhatsappUrl(), "Chat with me on WhatsApp")}
 ${signature(`Thank you for your time. I'd love to help ${brand}'s customers abroad get their orders faster.`, fields.siteUrl)}
 ${footer("Sell abroad like a local brand", "Not the right person? I'd be grateful if you could forward this to whoever handles delivery.", fields.stopUrl)}`;
-  return page(`Faster delivery for ${fields.business}'s customers abroad`, `Your customers abroad could get ${fields.business} orders in 2–3 days, with no duties at the door.`, body);
+  return page(`Faster delivery for ${fields.business}'s customers abroad`, `Your customers abroad could get ${fields.business} orders in days, with no duties at the door.`, body);
 }
