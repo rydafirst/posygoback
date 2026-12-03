@@ -1,0 +1,122 @@
+import { z } from "zod";
+
+import { type CommercialModel, isoCountryCode, WHOLESALE_CATEGORIES, type WholesaleSettings } from "../country/country.schema";
+import type { RequiredAgreementView } from "../onboarding/account.schema";
+
+const amountMinor = z.number().int().min(1).max(100_000_000);
+
+export const productCountryPriceSchema = z
+  .object({
+    wholesaleMinor: amountMinor,
+    rrpMinor: amountMinor,
+    category: z.enum(WHOLESALE_CATEGORIES, "Choose a category"),
+    commodityCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6,10}$/, "Use the 6 to 10 digit commodity code"),
+  })
+  .refine((price) => price.rrpMinor >= price.wholesaleMinor, { message: "The retail price can't be lower than the wholesale price", path: ["rrpMinor"] });
+export type ProductCountryPriceInput = z.infer<typeof productCountryPriceSchema>;
+
+export const approveProductPriceSchema = z.object({ sellingMinor: amountMinor });
+export type ApproveProductPriceInput = z.infer<typeof approveProductPriceSchema>;
+
+export const wholesaleReasonSchema = z.object({ reason: z.string().trim().min(10).max(1000) });
+export type WholesaleReasonInput = z.infer<typeof wholesaleReasonSchema>;
+
+export const PRODUCT_PRICE_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+export type ProductPriceStatus = (typeof PRODUCT_PRICE_STATUSES)[number];
+
+export interface ProductCountryPriceView {
+  productId: string;
+  productCode: string;
+  productName: string;
+  category: string | null;
+  vendorId: string;
+  vendorName: string;
+  countryCode: string;
+  currency: string;
+  wholesaleMinor: number;
+  rrpMinor: number;
+  sellingMinor: number | null;
+  commodityCode: string;
+  status: ProductPriceStatus;
+  rejectedReason: string | null;
+  updatedAt: string;
+}
+
+export const PURCHASE_ORDER_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "RECEIVED", "CANCELLED"] as const;
+export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
+
+export const PURCHASE_ORDER_ACTIONS = ["SEND", "ACCEPT", "REJECT", "CANCEL"] as const;
+export type PurchaseOrderAction = (typeof PURCHASE_ORDER_ACTIONS)[number];
+
+const PURCHASE_ORDER_TRANSITIONS: Record<PurchaseOrderAction, readonly PurchaseOrderStatus[]> = { SEND: ["DRAFT"], ACCEPT: ["SENT"], REJECT: ["SENT"], CANCEL: ["DRAFT", "SENT", "ACCEPTED"] };
+
+export function canApplyPurchaseOrderAction(action: PurchaseOrderAction, status: PurchaseOrderStatus): boolean {
+  return PURCHASE_ORDER_TRANSITIONS[action].includes(status);
+}
+
+export const VENDOR_PURCHASE_ORDER_ACTIONS: readonly PurchaseOrderAction[] = ["ACCEPT", "REJECT"];
+export const ADMIN_PURCHASE_ORDER_ACTIONS: readonly PurchaseOrderAction[] = ["SEND", "CANCEL"];
+
+const purchaseOrderLineSchema = z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(10_000) });
+
+export const createPurchaseOrderSchema = z.object({
+  vendorId: z.string().uuid(),
+  countryCode: isoCountryCode,
+  note: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(purchaseOrderLineSchema)
+    .min(1)
+    .max(100)
+    .refine((lines) => new Set(lines.map((line) => line.productId)).size === lines.length, "List each product once"),
+});
+export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
+
+export const purchaseOrderActionSchema = z.object({ action: z.enum(PURCHASE_ORDER_ACTIONS), reason: z.string().trim().min(10).max(1000).optional() });
+export type PurchaseOrderActionInput = z.infer<typeof purchaseOrderActionSchema>;
+
+export interface PurchaseOrderLineView {
+  productId: string;
+  productCode: string;
+  productName: string;
+  quantity: number;
+  unitCostMinor: number;
+  lineTotalMinor: number;
+  receivedQuantity: number;
+}
+
+export interface PurchaseOrderSummaryView {
+  id: string;
+  reference: string;
+  vendorId: string;
+  vendorName: string;
+  countryCode: string;
+  currency: string;
+  status: PurchaseOrderStatus;
+  units: number;
+  totalMinor: number;
+  createdAt: string;
+  sentAt: string | null;
+}
+
+export interface PurchaseOrderDetailView extends PurchaseOrderSummaryView {
+  note: string | null;
+  statusReason: string | null;
+  respondedAt: string | null;
+  receivedAt: string | null;
+  cancelledAt: string | null;
+  lines: PurchaseOrderLineView[];
+  inboundIds: string[];
+  actions: PurchaseOrderAction[];
+}
+
+export interface WholesaleProgrammeView {
+  countryCode: string;
+  commercialModel: CommercialModel;
+  settings: Pick<WholesaleSettings, "settlementDays" | "payoutDayOfMonth" | "blockedCategories">;
+  agreement: RequiredAgreementView | null;
+}
+
+export const PURCHASE_ORDER_LIST_LIMIT = 200;

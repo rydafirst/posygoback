@@ -8,6 +8,9 @@ export type CountryStatus = (typeof COUNTRY_STATUSES)[number];
 export const TAX_MODELS = ["SALES_TAX", "VAT", "GST", "NONE"] as const;
 export type TaxModel = (typeof TAX_MODELS)[number];
 
+export const COMMERCIAL_MODELS = ["FULFILMENT", "WHOLESALE"] as const;
+export type CommercialModel = (typeof COMMERCIAL_MODELS)[number];
+
 export const MEASUREMENT_SYSTEMS = ["METRIC", "IMPERIAL"] as const;
 export type MeasurementSystem = (typeof MEASUREMENT_SYSTEMS)[number];
 
@@ -114,6 +117,52 @@ export function tierFor(programme: PartnerProgramme, level: number): PartnerTier
   return programme.tiers.find((tier) => tier.level === level) ?? programme.tiers[0]!;
 }
 
+export const WHOLESALE_CATEGORIES = [
+  "Fashion",
+  "Shoes",
+  "Bags",
+  "Jewellery",
+  "Accessories",
+  "Textiles",
+  "Home decor",
+  "Homeware",
+  "Art",
+  "Crafts",
+  "Books",
+  "Stationery",
+  "Cosmetics",
+  "Skincare",
+  "Haircare",
+  "Fragrance",
+  "Food",
+  "Drinks",
+  "Supplements",
+  "Electricals",
+  "Toys",
+  "Medicines",
+  "Other",
+] as const;
+export type WholesaleCategory = (typeof WHOLESALE_CATEGORIES)[number];
+
+export const DEFAULT_BLOCKED_WHOLESALE_CATEGORIES: WholesaleCategory[] = ["Cosmetics", "Skincare", "Haircare", "Fragrance", "Food", "Drinks", "Supplements", "Electricals", "Toys", "Medicines"];
+
+export const wholesaleSettingsSchema = z.object({
+  settlementDays: z.number().int().min(30).max(170).default(150),
+  payoutDayOfMonth: z.number().int().min(1).max(28).default(1),
+  firstOrderMaxUnitsPerProduct: z.number().int().min(1).max(10_000).default(50),
+  blockedCategories: z.array(z.enum(WHOLESALE_CATEGORIES)).max(WHOLESALE_CATEGORIES.length).default(DEFAULT_BLOCKED_WHOLESALE_CATEGORIES),
+});
+export type WholesaleSettings = z.infer<typeof wholesaleSettingsSchema>;
+
+export function wholesaleSettings(config: { wholesale?: unknown }): WholesaleSettings {
+  const parsed = wholesaleSettingsSchema.safeParse(config.wholesale ?? {});
+  return parsed.success ? parsed.data : wholesaleSettingsSchema.parse({});
+}
+
+export function isBlockedCategory(settings: WholesaleSettings, category: string | null): boolean {
+  return settings.blockedCategories.some((blocked) => blocked === category);
+}
+
 export const countryConfigSchema = z.object({
   locale: z.string().regex(/^[a-z]{2}-[A-Z]{2}$/),
   phoneCountryCode: z.string().regex(/^\+\d{1,4}$/),
@@ -127,6 +176,7 @@ export const countryConfigSchema = z.object({
     .default([]),
   feeScheduleKey: z.string().regex(/^[a-z0-9_]{3,60}$/),
   partners: partnerProgrammeSchema.prefault({}),
+  wholesale: wholesaleSettingsSchema.optional(),
 });
 
 export const SMALLEST_CARD_CHARGE_MINOR = 50;
@@ -145,6 +195,9 @@ export const createCountrySchema = z.object({ code: isoCountryCode, name: z.stri
 
 export const updateCountrySchema = z.object({ name: z.string().min(2).max(80).optional(), config: countryConfigSchema.optional() });
 
+export const changeCommercialModelSchema = z.object({ commercialModel: z.enum(COMMERCIAL_MODELS), reason: z.string().trim().min(3).max(500) });
+export type ChangeCommercialModelInput = z.infer<typeof changeCommercialModelSchema>;
+
 export const changeCountryStatusSchema = z.object({ status: z.enum(COUNTRY_STATUSES), reason: z.string().min(3).max(500) });
 
 export type AddressRules = z.infer<typeof addressRulesSchema>;
@@ -160,6 +213,7 @@ export interface PublicCountry {
   name: string;
   currency: string;
   status: CountryStatus;
+  commercialModel: CommercialModel;
   locale: string;
   measurementSystem: (typeof MEASUREMENT_SYSTEMS)[number];
 }

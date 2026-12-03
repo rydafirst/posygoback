@@ -64,6 +64,8 @@ export const PERMISSIONS = [
   "tax.manage",
   "emails.manage",
   "accounts.close",
+  "wholesale.read",
+  "wholesale.manage",
 ] as const;
 
 export const PARTNER_OPERATIONS: readonly Permission[] = [
@@ -120,6 +122,8 @@ const GRANTS: Record<Role, readonly Permission[]> = {
     "shopping.manage",
     "support.read",
     "support.manage",
+    "wholesale.read",
+    "wholesale.manage",
   ],
   FINANCE_ADMIN: [
     "countries.read",
@@ -141,6 +145,7 @@ const GRANTS: Record<Role, readonly Permission[]> = {
     "referrals.manage",
     "shopping.read",
     "tax.manage",
+    "wholesale.read",
   ],
   COMPLIANCE: [
     "countries.read",
@@ -182,6 +187,8 @@ const GRANTS: Record<Role, readonly Permission[]> = {
   SUPER_ADMIN: [
     "emails.manage",
     "accounts.close",
+    "wholesale.read",
+    "wholesale.manage",
     "countries.read",
     "countries.manage",
     "audit.read",

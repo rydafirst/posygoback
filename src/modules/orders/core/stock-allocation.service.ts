@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 
 import { Errors } from "../../../common/http/app-exception";
-import { Prisma } from "../../../generated/prisma/client";
+import { Prisma, type StockOwner } from "../../../generated/prisma/client";
 import { InventoryLedgerService, type LedgerLot } from "../../stock/inventory/inventory-ledger.service";
 
 export interface AllocationLine {
@@ -15,6 +15,7 @@ export interface AllocationOrder {
   id: string;
   vendorId: string;
   warehouseId: string;
+  stockOwner?: StockOwner;
 }
 
 interface LockedLot {
@@ -33,7 +34,7 @@ export class StockAllocationService {
       SELECT id, product_id, quantity_available FROM stock_lots
       WHERE vendor_id = ${order.vendorId}::uuid AND warehouse_id = ${order.warehouseId}::uuid
         AND product_id IN (${Prisma.join(productIds.map((id) => Prisma.sql`${id}::uuid`))})
-        AND condition = 'SELLABLE' AND quantity_available > 0
+        AND condition = 'SELLABLE' AND quantity_available > 0 AND owner = CAST(${order.stockOwner ?? "VENDOR"} AS stock_owner) AND (settlement IS NULL OR settlement <> 'RETURNED')
       ORDER BY received_at, id
       FOR UPDATE`;
     const short = lines.filter((line) => lots.filter((lot) => lot.product_id === line.productId).reduce((total, lot) => total + lot.quantity_available, 0) < line.quantity);

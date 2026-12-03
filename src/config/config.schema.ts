@@ -30,6 +30,14 @@ const paymentAccountSchema = z.discriminatedUnion("processor", [
     fixedFeeMinor: z.number().int().min(0).max(1000),
     testMode: z.boolean().default(false),
   }),
+  z.object({
+    processor: z.literal("FLUTTERWAVE"),
+    secretKey: z.string().regex(/^FLWSECK(_TEST)?-[A-Za-z0-9]+-X$/, "Use a Flutterwave secret key"),
+    webhookHash: z.string().min(32, "Use a random secret hash of at least 32 characters").max(128),
+    feePercentBps: z.number().int().min(0).max(1000),
+    fixedFeeMinor: z.number().int().min(0).max(1000),
+    testMode: z.boolean().default(false),
+  }),
   z.object({ processor: z.literal("SANDBOX"), feePercentBps: z.number().int().min(0).max(1000), fixedFeeMinor: z.number().int().min(0).max(1000) }),
 ]);
 
@@ -225,6 +233,12 @@ export const configSchema = z
     (config) =>
       config.NODE_ENV !== "production" || Object.values(config.PAYMENT_ACCOUNTS).every((account) => account.processor !== "STRIPE" || account.secretKey.includes("_live_") || account.testMode),
     { message: "Production needs live Stripe keys", path: ["PAYMENT_ACCOUNTS"] },
+  )
+  .refine(
+    (config) =>
+      config.NODE_ENV !== "production" ||
+      Object.values(config.PAYMENT_ACCOUNTS).every((account) => account.processor !== "FLUTTERWAVE" || !account.secretKey.startsWith("FLWSECK_TEST") || account.testMode),
+    { message: "Production needs live Flutterwave keys", path: ["PAYMENT_ACCOUNTS"] },
   )
   .refine((config) => config.NODE_ENV !== "production" || Object.values(config.CARRIER_ACCOUNTS).every(isRealCarrier), {
     message: 'Production needs Shippo accounts with live tokens. To try Shippo\'s test tokens on a live site, add "testMode": true to that country',

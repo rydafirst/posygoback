@@ -177,6 +177,8 @@ export class InventoryService {
       storageTier: lot.storageTier,
       quantityAvailable: lot.quantityAvailable,
       quantityReserved: lot.quantityReserved,
+      ownedByPosygo: lot.owner === "POSYGO",
+      settleBy: lot.settleBy?.toISOString() ?? null,
       locationCode: lot.location?.code ?? null,
       inboundReference: lot.inbound.reference,
       receivedAt: lot.receivedAt.toISOString(),

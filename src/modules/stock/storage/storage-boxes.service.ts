@@ -68,7 +68,7 @@ export class StorageBoxesService {
 
   async vendorBoxes(country: SellerCountry): Promise<VendorBoxesView> {
     const { schedule, currency } = await this.fees.active(country.countryCode);
-    const open = await this.openBoxes({ vendorId: country.vendorId, warehouse: { countryCode: country.countryCode } });
+    const open = await this.openBoxes({ vendorId: country.vendorId, warehouse: { countryCode: country.countryCode }, inbound: { purchaseOrderId: null } });
     const hubs: HubBoxesView[] = [];
     for (const warehouseId of new Set(open.map((box) => box.warehouseId))) {
       const boxes = open.filter((box) => box.warehouseId === warehouseId);
@@ -82,7 +82,10 @@ export class StorageBoxesService {
         warehouseName: boxes[0]!.warehouse.name,
         boxes: groups(boxes, schedule.monthlyStorage),
         monthlyMinor: monthlyCost(countsOf(boxes), schedule.monthlyStorage),
-        nextChargeOn: earliest(boxes.map((box) => box.nextBillingDate))?.toISOString().slice(0, 10) ?? null,
+        nextChargeOn:
+          earliest(boxes.map((box) => box.nextBillingDate))
+            ?.toISOString()
+            .slice(0, 10) ?? null,
         unitsStored: units,
         latestCheck: await this.latestCheck(country.vendorId, warehouseId),
       });
@@ -184,7 +187,15 @@ export class StorageBoxesService {
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.boxCheck.create({
-        data: { vendorId: input.vendorId, warehouseId, fullnessPct: input.fullnessPct, photoFileIds: input.photoFileIds, note: input.note ?? null, orderId: input.orderId ?? null, createdBy: principal.userId },
+        data: {
+          vendorId: input.vendorId,
+          warehouseId,
+          fullnessPct: input.fullnessPct,
+          photoFileIds: input.photoFileIds,
+          note: input.note ?? null,
+          orderId: input.orderId ?? null,
+          createdBy: principal.userId,
+        },
       });
       await this.audit.record(
         {
@@ -236,7 +247,15 @@ export class StorageBoxesService {
     const supplied = boxes.every((box) => box.supplied);
     await tx.storageBox.createMany({
       data: STORAGE_TIERS.flatMap((tier) =>
-        Array.from({ length: counts[tier] ?? 0 }, () => ({ vendorId: latest.vendorId, warehouseId: latest.warehouseId, inboundId: latest.inboundId, tier, receivedAt: now, nextBillingDate, supplied })),
+        Array.from({ length: counts[tier] ?? 0 }, () => ({
+          vendorId: latest.vendorId,
+          warehouseId: latest.warehouseId,
+          inboundId: latest.inboundId,
+          tier,
+          receivedAt: now,
+          nextBillingDate,
+          supplied,
+        })),
       ),
     });
   }

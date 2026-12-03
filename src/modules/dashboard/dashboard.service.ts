@@ -11,6 +11,8 @@ import { warehouseCountryScope } from "../stock/scope";
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const TAX_SOON_MS = 7 * 24 * 60 * 60 * 1000;
 
+const SETTLEMENT_SOON_MS = 30 * 24 * 60 * 60 * 1000;
+
 type Counter = (country: string | undefined) => Promise<number>;
 
 type AttentionKey = Exclude<StaffTopicKey, "vendorJoined" | "vendorActivated" | "partnerApplied" | "support" | "inboundSubmitted">;
@@ -37,9 +39,20 @@ export class DashboardService {
       storePayouts: (c) => db.storefrontOrder.count({ where: { payoutStatus: "FAILED", countryCode: c } }),
       shoppingToPrice: (c) => db.shoppingRequest.count({ where: { status: "REQUESTED", confirmedAt: { not: null }, countryCode: c } }),
       shoppingToBuy: (c) => db.shoppingRequest.count({ where: { status: "PAID", countryCode: c } }),
-      taxDeadlines: (c) =>
-        db.taxDeadline.count({ where: { status: "OPEN", dueOn: { lte: new Date(Date.now() + TAX_SOON_MS) }, obligation: { active: true, countryCode: c } } }),
+      taxDeadlines: (c) => db.taxDeadline.count({ where: { status: "OPEN", dueOn: { lte: new Date(Date.now() + TAX_SOON_MS) }, obligation: { active: true, countryCode: c } } }),
       chat: (c) => db.chatThread.count({ where: { waitingSince: { not: null }, countryCode: c } }),
+      wholesalePrices: (c) => db.productCountryPrice.count({ where: { approvedAt: null, rejectedReason: null, countryCode: c } }),
+      supplierStatements: (c) => db.supplierStatement.count({ where: { status: { in: ["DRAFT", "APPROVED"] }, countryCode: c } }),
+      settlementDue: (c) =>
+        db.stockLot.count({
+          where: {
+            owner: "POSYGO",
+            settledAt: null,
+            settleBy: { lte: new Date(Date.now() + SETTLEMENT_SOON_MS) },
+            warehouse: c ? { countryCode: c } : undefined,
+            OR: [{ quantityAvailable: { gt: 0 } }, { quantityReserved: { gt: 0 } }],
+          },
+        }),
       shoppingAtWarehouse: (c) => db.shoppingRequest.count({ where: { countryCode: c, OR: [{ status: "ARRIVED" }, { status: "BUYING", lines: { none: { status: "QUOTED" } } }] } }),
     };
   }
@@ -52,9 +65,7 @@ export class DashboardService {
     const country = scoped ?? requestedCountry;
     const permitted = (Object.keys(this.counts) as AttentionKey[]).filter((key) => hasPermission(principal.role, STAFF_TOPICS[key].permission));
     const counts = await Promise.all(permitted.map((key) => this.counts[key](country)));
-    const attention: AttentionItem[] = permitted
-      .map((key, index) => ({ key, ...STAFF_TOPICS[key], count: counts[index]! }))
-      .filter((item) => item.count > 0);
+    const attention: AttentionItem[] = permitted.map((key, index) => ({ key, ...STAFF_TOPICS[key], count: counts[index]! })).filter((item) => item.count > 0);
     const seesActivity = hasPermission(principal.role, "finance.read") || hasPermission(principal.role, "countries.read");
     return { countryCode: country ?? null, attention, activity: seesActivity ? await this.activity(country) : null };
   }

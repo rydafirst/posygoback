@@ -14,6 +14,8 @@ import { InventoryLedgerService } from "../inventory/inventory-ledger.service";
 import { InboundChargesService } from "./inbound-charges.service";
 import { WarehouseAccessService } from "../warehouses/warehouse-access.service";
 import type { InboundRow } from "./inbound.repository";
+import { PurchaseOrdersService } from "../wholesale/purchase-orders.service";
+import { type WholesaleLotTerms, WholesaleInboundService } from "../wholesale/wholesale-inbound.service";
 import { lotCode } from "./references";
 
 type CountedLine = ReceiveInboundInput["lines"][number];
@@ -42,6 +44,8 @@ export class ReceivingService {
     private readonly capacity: PartnerCapacityService,
     private readonly charges: InboundChargesService,
     private readonly audit: AuditService,
+    private readonly wholesale: WholesaleInboundService,
+    private readonly purchaseOrders: PurchaseOrdersService,
   ) {}
 
   async receive(principal: AuthPrincipal, inboundId: string, input: ReceiveInboundInput, meta: RequestMeta): Promise<ReceivingOutcome> {
@@ -59,6 +63,7 @@ export class ReceivingService {
       const lines = await tx.inboundLine.findMany({ where: { inboundId: inbound.id } });
       const counted = this.matchLines(lines, input.lines);
       const receivedAt = new Date();
+      const lotTerms = await this.wholesale.lotTerms(tx, inbound.countryCode, receivedAt);
       await tx.inboundPhoto.createMany({ data: input.photoFileIds.map((fileId) => ({ fileId, inboundId: inbound.id })) });
       if (principal.partnerId) {
         await this.assertWithinDeclared(tx, inbound, lines, counted, input.boxCounts);
@@ -69,7 +74,7 @@ export class ReceivingService {
         await tx.inboundPhoto.createMany({ data: tally.damagePhotoFileIds.map((fileId) => ({ fileId, inboundId: inbound.id, lineId: line.id })) });
         await tx.inboundLine.update({ where: { id: line.id }, data: { acceptedQuantity: tally.acceptedQuantity, damagedQuantity: tally.damagedQuantity, note: tally.note ?? null } });
         matched &&= tally.damagedQuantity === 0 && tally.acceptedQuantity === line.declaredQuantity;
-        await this.createLots(tx, principal, inbound, line, tally, receivedAt, input.photoFileIds);
+        await this.createLots(tx, principal, inbound, line, tally, receivedAt, input.photoFileIds, lotTerms);
       }
       await this.createBoxes(tx, inbound, input.boxCounts, receivedAt);
       await this.charges.settleReceived(tx, principal, inbound, input.boxCounts);
@@ -79,6 +84,9 @@ export class ReceivingService {
         data: { status, receivedAt, receivedBy: principal.userId, receivedBoxCounts: input.boxCounts, receivingNote: input.note ?? null },
       });
       await this.earnings.inboundReceived(tx, updated, input.boxCounts);
+      if (updated.purchaseOrderId) {
+        await this.purchaseOrders.markReceivedIfComplete(tx, updated.purchaseOrderId);
+      }
       await this.audit.record(
         {
           actor: { userId: principal.userId, role: principal.role },
@@ -148,6 +156,7 @@ export class ReceivingService {
     tally: CountedLine,
     receivedAt: Date,
     shipmentPhotos: readonly string[],
+    lotTerms: WholesaleLotTerms | null,
   ): Promise<void> {
     const batches = [
       { condition: "SELLABLE" as const, quantity: tally.acceptedQuantity, evidence: shipmentPhotos },
@@ -172,6 +181,7 @@ export class ReceivingService {
           storageTier: product.storageTier,
           quantityAvailable: batch.quantity,
           receivedAt,
+          ...(lotTerms ?? {}),
         },
       });
       await this.ledger.record(

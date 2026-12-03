@@ -10,6 +10,7 @@ import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service
 import { WalletLedgerService } from "../../finance/wallets/wallet-ledger.service";
 import { vendorIdOf } from "../../onboarding/scope";
 import { VendorStandingService } from "../../onboarding/vendor-standing.service";
+import { BANK_PAYOUT_PROVIDER, VendorBankPayoutService } from "./vendor-bank-payout.service";
 
 const actorOf = (principal: AuthPrincipal) => ({ userId: principal.userId, role: principal.role });
 
@@ -22,6 +23,7 @@ export class StorefrontSettingsService {
     private readonly ledger: WalletLedgerService,
     private readonly alerts: WalletAlertsService,
     private readonly audit: AuditService,
+    private readonly bankPayouts: VendorBankPayoutService,
   ) {}
 
   async view(principal: AuthPrincipal): Promise<StorefrontSettingsView> {
@@ -30,7 +32,8 @@ export class StorefrontSettingsService {
     const rates = storefrontRates((await this.fees.active(vendor.countryCode)).schedule);
     const listedProducts = await this.prisma.product.count({ where: { vendorId, listed: true, status: "ACTIVE" } });
     const store = vendor.storefront;
-    const payout = vendor.payoutAccount;
+    const payoutRail = this.bankPayouts.rail(vendor.countryCode);
+    const payout = vendor.payoutAccount && (vendor.payoutAccount.provider === BANK_PAYOUT_PROVIDER) === (payoutRail === "BANK") ? vendor.payoutAccount : null;
     const missing = [
       ...(store ? [] : ["Choose your store name and address"]),
       ...(listedProducts > 0 ? [] : ["List at least one product with a price"]),
@@ -50,6 +53,7 @@ export class StorefrontSettingsService {
       currency: vendor.country.currency,
       listedProducts,
       payoutAccount: payout ? { provider: payout.provider, status: payout.status, bankSummary: payout.bankSummary } : null,
+      payoutRail,
       missing,
     };
   }

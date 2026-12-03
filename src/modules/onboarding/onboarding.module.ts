@@ -64,6 +64,6 @@ import { VerificationStore } from "./verification/verification.store";
     ActivationFeeRepository,
     ActivationFeesService,
   ],
-  exports: [VendorStandingService, VendorActivationService, SellerRequirementsService],
+  exports: [VendorStandingService, VendorActivationService, SellerRequirementsService, LegalDocumentsRepository],
 })
 export class OnboardingModule {}

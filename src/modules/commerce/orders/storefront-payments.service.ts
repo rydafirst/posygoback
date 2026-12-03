@@ -60,7 +60,10 @@ export class StorefrontPaymentsService implements OrderPaymentHandler, OnModuleI
       await this.reject(tx, order, event.eventId, "paid twice");
       return outcome("rejected: paid twice", this.giveBack(accountKey, event));
     }
-    await tx.storefrontOrder.update({ where: { id: order.id }, data: { status: "PAID", paidAt: new Date(), paymentId: event.paymentId, payoutStatus: "HELD" } });
+    await tx.storefrontOrder.update({
+      where: { id: order.id },
+      data: { status: "PAID", paidAt: new Date(), paymentId: event.paymentId, payoutStatus: order.sellerOfRecord === "POSYGO" ? "NONE" : "HELD" },
+    });
     if (order.discountCodeId && order.status !== "PENDING_PAYMENT" && !(await this.discounts.redeem(tx, order.discountCodeId))) {
       await this.reject(tx, order, event.eventId, "discount code was used up while the checkout was closed; payment kept");
     }

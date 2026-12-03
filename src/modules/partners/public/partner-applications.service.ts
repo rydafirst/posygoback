@@ -44,7 +44,7 @@ export class PartnerApplicationsService {
           kind: "INDIVIDUAL",
           legalName: profile.fullName,
           contactEmail: email,
-          profile: { ...profile, heardFrom },
+          profile: { ...profile, heardFrom, premisesPermissionConfirmedAt: new Date().toISOString() },
           requiredDepositMinor: BigInt(programme.depositMinor),
           requiredInsuranceMinor: BigInt(programme.insuranceCoverMinor),
         },

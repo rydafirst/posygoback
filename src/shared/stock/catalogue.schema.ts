@@ -84,6 +84,7 @@ export interface ProductView {
   name: string;
   variantLabel: string | null;
   hsCode: string | null;
+  category: string | null;
   countryOfOrigin: string;
   declaredValue: { amountMinor: number; currency: string };
   weightGrams: number;

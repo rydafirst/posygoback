@@ -9,7 +9,8 @@ import { EMAIL_SENDER, type EmailSender } from "../../../infrastructure/email/em
 import { ERROR_CODES, Money } from "../../../shared";
 import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service";
 import { VendorStandingService } from "../../onboarding/vendor-standing.service";
-import { OrderCreationService } from "../../orders/core/order-creation.service";
+import { type NewDelivery, OrderCreationService } from "../../orders/core/order-creation.service";
+import { SupplierLedgerService } from "../../stock/wholesale/settlement/supplier-ledger.service";
 import { CommerceEmails } from "../commerce-emails";
 import { StorefrontRepository } from "../storefront.repository";
 import { HoldWindowService } from "./hold-window.service";
@@ -38,6 +39,7 @@ export class StorefrontFulfilmentService {
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly supplierLedger: SupplierLedgerService,
   ) {}
 
   async afterPayment(orderId: string): Promise<void> {
@@ -55,10 +57,8 @@ export class StorefrontFulfilmentService {
     }
     const order = await this.prisma.storefrontOrder.findUniqueOrThrow({ where: { id: orderId }, include: { lines: true } });
     try {
-      const vendor = await this.standing.assertVendorCanTrade(order.vendorId);
-      const [fulfilmentOrderId] = await this.creation.create(vendor, vendor.countryCode, { userId: null, role: null, apiKeyId: null }, "STOREFRONT", [
-        { externalReference: order.reference, recipient: this.repository.shipTo(order), lines: order.lines.map((line) => ({ productId: line.productId, quantity: line.quantity })) },
-      ]);
+      const delivery = { externalReference: order.reference, recipient: this.repository.shipTo(order), lines: order.lines.map((line) => ({ productId: line.productId, quantity: line.quantity })) };
+      const [fulfilmentOrderId] = await this.placeWith(order, delivery);
       await this.prisma.storefrontOrder.update({ where: { id: orderId }, data: { fulfilmentOrderId } });
       await this.audit.record({
         actor: SYSTEM_ACTOR,
@@ -71,6 +71,14 @@ export class StorefrontFulfilmentService {
     } catch (error) {
       await this.handleFailure(order, error);
     }
+  }
+
+  private async placeWith(order: { vendorId: string; countryCode: string; sellerOfRecord: string }, delivery: NewDelivery): Promise<string[]> {
+    if (order.sellerOfRecord === "POSYGO") {
+      return this.creation.createFromPosygoStock(order.vendorId, order.countryCode, "STOREFRONT", [delivery]);
+    }
+    const vendor = await this.standing.assertVendorCanTrade(order.vendorId);
+    return this.creation.create(vendor, vendor.countryCode, { userId: null, role: null, apiKeyId: null }, "STOREFRONT", [delivery]);
   }
 
   async retryWaiting(): Promise<number> {
@@ -86,7 +94,7 @@ export class StorefrontFulfilmentService {
   async syncShipping(): Promise<number> {
     const leaving = await this.prisma.storefrontOrder.findMany({
       where: { status: "FULFILLING", fulfilmentOrder: { status: { in: [...SHIPPED, "DELIVERED"] } } },
-      select: { id: true, vendorId: true, countryCode: true, reference: true, buyerEmail: true, fulfilmentOrder: { select: { trackingNumber: true } }, vendor: STORE_NAME },
+      select: { id: true, vendorId: true, countryCode: true, sellerOfRecord: true, reference: true, buyerEmail: true, fulfilmentOrder: { select: { trackingNumber: true } }, vendor: STORE_NAME },
       take: 500,
     });
     for (const order of leaving) {
@@ -94,6 +102,7 @@ export class StorefrontFulfilmentService {
       const window = await this.holds.from(this.prisma, order, shippedAt);
       const shipped = await this.prisma.storefrontOrder.updateMany({ where: { id: order.id, status: "FULFILLING" }, data: { status: "SHIPPED", shippedAt, ...window } });
       if (shipped.count > 0) {
+        await this.supplierLedger.recordShipped(order.id);
         const tracking = order.fulfilmentOrder?.trackingNumber ?? null;
         await this.email.send(CommerceEmails.orderShipped(order.buyerEmail, storeName(order.vendor), order.reference, tracking, this.config.WEB_PUBLIC_URL)).catch(() => undefined);
       }

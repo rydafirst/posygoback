@@ -45,6 +45,7 @@ export function totalBoxes(counts: BoxCounts): number {
 export const inboundInputSchema = z
   .object({
     warehouseId: z.string().uuid().optional(),
+    purchaseOrderId: z.string().uuid().optional(),
     shippingMode: z.enum(SHIPPING_MODES),
     intoExistingBoxes: z.boolean().default(false),
     expectedArrivalDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -191,6 +192,7 @@ export interface InboundChargesView {
 
 export interface InboundDetailView extends InboundSummaryView {
   charges: InboundChargesView;
+  purchaseOrder: { id: string; reference: string } | null;
   carrier: string | null;
   trackingNumber: string | null;
   notes: string | null;

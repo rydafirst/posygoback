@@ -11,6 +11,8 @@ import {
   type CheckoutInput,
   checkoutSchema,
   isoCountryCode,
+  type PayoutBankAccountInput,
+  payoutBankAccountSchema,
   type ProductListingInput,
   productListingSchema,
   type QuoteInput,
@@ -26,6 +28,7 @@ import { StorefrontPayoutsService } from "../orders/storefront-payouts.service";
 import { PublicStorefrontService } from "../storefront/public-storefront.service";
 import { StorefrontListingsService } from "../storefront/storefront-listings.service";
 import { StorefrontSettingsService } from "../storefront/storefront-settings.service";
+import { VendorBankPayoutService } from "../storefront/vendor-bank-payout.service";
 import { VendorPayoutAccountService } from "../storefront/vendor-payout-account.service";
 
 const uuid = new ParseUUIDPipe({ version: "4" });
@@ -42,12 +45,15 @@ const referenceParam = body(z.string().regex(/^SF-[A-Z]{2}-[A-Z0-9]{8}$/));
 const categoryFilter = body(z.string().trim().min(2).max(60).optional());
 const refundSchema = z.object({ amountMinor: z.number().int().min(1).max(100_000_000), note: z.string().trim().min(5).max(500) });
 
+const marketQuery = new ZodValidationPipe(isoCountryCode.optional());
+
 @Controller({ path: "vendor/storefront", version: "1" })
 export class VendorStorefrontController {
   constructor(
     private readonly settings: StorefrontSettingsService,
     private readonly listings: StorefrontListingsService,
     private readonly payouts: VendorPayoutAccountService,
+    private readonly bankPayouts: VendorBankPayoutService,
     private readonly orders: StorefrontOrdersService,
   ) {}
 
@@ -98,6 +104,20 @@ export class VendorStorefrontController {
   }
 
   @RequirePermission("vendor.storefront.manage")
+  @Get("payouts/banks")
+  payoutBanks(@CurrentPrincipal() principal: AuthPrincipal) {
+    return this.bankPayouts.banks(principal);
+  }
+
+  @RequirePermission("vendor.storefront.manage")
+  @Throttle(THROTTLE.authStrict)
+  @Put("payouts/bank")
+  async savePayoutBank(@Body(body(payoutBankAccountSchema)) input: PayoutBankAccountInput, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
+    await this.bankPayouts.save(principal, input, meta);
+    return this.settings.view(principal);
+  }
+
+  @RequirePermission("vendor.storefront.manage")
   @Post("payouts/refresh")
   @HttpCode(HttpStatus.OK)
   async refreshPayouts(@CurrentPrincipal() principal: AuthPrincipal) {
@@ -135,8 +155,8 @@ export class PublicStorefrontController {
   @Public()
   @Throttle(THROTTLE.publicRead)
   @Get("stores/:slug")
-  store(@Param("slug", slugParam) slug: string) {
-    return this.published.store(slug);
+  store(@Param("slug", slugParam) slug: string, @Query("market", marketQuery) market?: string) {
+    return this.published.store(slug, market);
   }
 
   @Public()

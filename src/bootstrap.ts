@@ -4,7 +4,12 @@ import cookieParser from "cookie-parser";
 import { json, raw } from "express";
 import helmet from "helmet";
 
+import type { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
+
 import type { AppConfig } from "./config/config.schema";
+import { PUBLISHABLE_KEY_HEADER } from "./shared";
+
+const EMBED_PATH = "/v1/embed/";
 import { RealtimeAdapter } from "./infrastructure/realtime/realtime.adapter";
 
 export function configureApp(app: INestApplication, config: AppConfig): void {
@@ -15,14 +20,16 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
   app.use("/v1/integration/stores", raw({ type: () => true, limit: "1mb" }));
   express.useBodyParser("json", { limit: "100kb" });
 
-  app.enableCors({
+  const appCors: CorsOptions = {
     origin: [new URL(config.WEB_PUBLIC_URL).origin],
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Authorization", "Content-Type", "X-Correlation-Id", "Idempotency-Key", "X-Requested-With", "X-Shopify-Retry-Invalid-Session-Request"],
     exposedHeaders: ["X-Correlation-Id", "Retry-After"],
     maxAge: 600,
-  });
+  };
+  const embedCors: CorsOptions = { origin: true, credentials: false, methods: ["GET"], allowedHeaders: [PUBLISHABLE_KEY_HEADER], exposedHeaders: ["Retry-After"], maxAge: 600 };
+  app.enableCors((request: { url?: string }, callback: (error: Error | null, options: CorsOptions) => void) => callback(null, request.url?.startsWith(EMBED_PATH) ? embedCors : appCors));
   app.use(
     helmet({
       contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },

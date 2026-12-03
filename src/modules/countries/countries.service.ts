@@ -1,9 +1,17 @@
 import { Injectable } from "@nestjs/common";
-import { canTransitionCountry, type ChangeCountryStatusInput, type CreateCountryInput, type PublicCountry, type UpdateCountryInput } from "../../shared";
+import {
+  canTransitionCountry,
+  type ChangeCommercialModelInput,
+  type ChangeCountryStatusInput,
+  type CreateCountryInput,
+  type PublicCountry,
+  type UpdateCountryInput,
+  wholesaleSettings,
+} from "../../shared";
 
 import type { AuthPrincipal, RequestMeta } from "../../common/auth/auth-principal";
 import { Errors } from "../../common/http/app-exception";
-import { standardAgreementsFor } from "../../database/agreements/standard-agreements";
+import { programmeAgreementsFor, standardAgreementsFor } from "../../database/agreements/standard-agreements";
 import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../../infrastructure/audit/audit.service";
 import { type CountryRecord, CountriesRepository } from "./countries.repository";
@@ -88,6 +96,42 @@ export class CountriesService {
     });
   }
 
+  changeCommercialModel(code: string, input: ChangeCommercialModelInput, actor: AuthPrincipal, meta: RequestMeta): Promise<CountryRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.requireForUpdate(code, tx);
+      if (before.commercialModel === input.commercialModel) {
+        return before;
+      }
+      const stockHeld = await tx.stockLot.count({ where: { warehouse: { countryCode: code }, OR: [{ quantityAvailable: { gt: 0 } }, { quantityReserved: { gt: 0 } }] } });
+      if (stockHeld > 0) {
+        throw Errors.invalidTransition("This country still holds stock. Move or return it before changing how the country trades.");
+      }
+      const openOrders = await tx.purchaseOrder.count({ where: { countryCode: code, status: { in: ["DRAFT", "SENT", "ACCEPTED"] } } });
+      if (openOrders > 0) {
+        throw Errors.invalidTransition("Close or cancel this country's open purchase orders first.");
+      }
+      const updated = await this.countries.update(code, { commercialModel: input.commercialModel }, tx);
+      if (input.commercialModel === "WHOLESALE") {
+        const agreements = programmeAgreementsFor(code, wholesaleSettings(updated.config));
+        await tx.legalDocument.createMany({ data: agreements.map((agreement) => ({ ...agreement, createdBy: actor.userId })), skipDuplicates: true });
+      }
+      await this.audit.record(
+        {
+          actor: { userId: actor.userId, role: actor.role },
+          action: "country.commercial_model_changed",
+          resourceType: "country",
+          resourceId: code,
+          countryCode: code,
+          before: { commercialModel: before.commercialModel },
+          after: { commercialModel: updated.commercialModel, reason: input.reason },
+          meta,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
   private async requireForUpdate(code: string, executor: Parameters<CountriesRepository["findByCode"]>[1]): Promise<CountryRecord> {
     const country = await this.countries.findByCode(code, executor);
     if (!country) {
@@ -98,5 +142,13 @@ export class CountriesService {
 }
 
 function toPublic(country: CountryRecord): PublicCountry {
-  return { code: country.code, name: country.name, currency: country.currency, status: country.status, locale: country.config.locale, measurementSystem: country.config.measurementSystem };
+  return {
+    code: country.code,
+    name: country.name,
+    currency: country.currency,
+    status: country.status,
+    commercialModel: country.commercialModel,
+    locale: country.config.locale,
+    measurementSystem: country.config.measurementSystem,
+  };
 }

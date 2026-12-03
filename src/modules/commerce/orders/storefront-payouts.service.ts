@@ -1,14 +1,20 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 
 import type { AuthPrincipal, RequestMeta } from "../../../common/auth/auth-principal";
+import type { Prisma } from "../../../generated/prisma/client";
 import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
 import { AuditService, SYSTEM_ACTOR } from "../../../infrastructure/audit/audit.service";
+import { FieldEncryptionService } from "../../../infrastructure/crypto/field-encryption.service";
 import { Money } from "../../../shared";
+import { type BankTransferUpdate, BankTransferEvents } from "../../finance/payments/bank-transfer-events";
+import { FlutterwaveRequestError } from "../../finance/payments/flutterwave/flutterwave.client";
+import { PaymentAccountsService } from "../../finance/payments/payment-accounts.service";
 import { StaffAlertsService } from "../../notifications/staff-alerts.service";
 import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service";
 import { PAYOUT_GATEWAY, type PayoutGateway, TransferError } from "../../partners/providers/partner-services.port";
 import { CommerceEmails } from "../commerce-emails";
+import { BANK_PAYOUT_PROVIDER, bankAccountContext } from "../storefront/vendor-bank-payout.service";
 
 const NEW_BANK_WAIT_MS = 72 * 60 * 60 * 1000;
 const BATCH = 100;
@@ -16,8 +22,11 @@ const RELEASABLE = ["SHIPPED", "DELIVERED"] as const;
 
 const NO_OPEN_RETURN = { none: { status: { in: ["REQUESTED" as const, "APPROVED" as const] } } };
 
+type PayableOrder = Prisma.StorefrontOrderGetPayload<{ include: { vendor: { include: { payoutAccount: true } } } }>;
+type PayoutAccount = NonNullable<PayableOrder["vendor"]["payoutAccount"]>;
+
 @Injectable()
-export class StorefrontPayoutsService {
+export class StorefrontPayoutsService implements OnModuleInit {
   private readonly logger = new Logger(StorefrontPayoutsService.name);
 
   constructor(
@@ -26,7 +35,14 @@ export class StorefrontPayoutsService {
     private readonly owners: WalletAlertsService,
     private readonly audit: AuditService,
     private readonly staffAlerts: StaffAlertsService,
+    private readonly payments: PaymentAccountsService,
+    private readonly encryption: FieldEncryptionService,
+    private readonly transfers: BankTransferEvents,
   ) {}
+
+  onModuleInit(): void {
+    this.transfers.subscribe((update) => this.transferUpdated(update));
+  }
 
   async releaseDue(now: Date = new Date()): Promise<number> {
     const due = await this.prisma.storefrontOrder.findMany({
@@ -91,7 +107,7 @@ export class StorefrontPayoutsService {
       return false;
     }
     try {
-      const transferId = await this.gateway.transfer({ accountId: account.providerAccountId, amountMinor: amount, currency: order.currency, idempotencyKey: `storefront-payout:${order.id}` });
+      const transferId = await this.transfer(order, account, amount);
       await this.prisma.storefrontOrder.update({ where: { id: orderId }, data: { payoutStatus: "PAID", payoutTransferId: transferId, payoutPaidAt: new Date() } });
       await this.audit.record({
         actor: SYSTEM_ACTOR,
@@ -108,7 +124,13 @@ export class StorefrontPayoutsService {
       return true;
     } catch (error) {
       if (error instanceof TransferError && error.definite) {
-        await this.markFailed(order, "The payment provider turned the transfer down");
+        await this.markFailed(order, "The payment provider turned the transfer down", account.provider === BANK_PAYOUT_PROVIDER);
+      } else if (account.provider === BANK_PAYOUT_PROVIDER) {
+        await this.staffAlerts.raise("storePayouts", {
+          countryCode: order.countryCode,
+          title: `Check the bank payout for order ${order.reference}`,
+          body: "We couldn't confirm whether Flutterwave accepted the transfer. Check the Flutterwave dashboard before paying again.",
+        });
       } else {
         await this.prisma.storefrontOrder.update({ where: { id: orderId }, data: { payoutStatus: "HELD" } });
       }
@@ -117,8 +139,60 @@ export class StorefrontPayoutsService {
     }
   }
 
-  private async markFailed(order: { id: string; reference: string; countryCode: string }, reason: string): Promise<void> {
-    await this.prisma.storefrontOrder.update({ where: { id: order.id }, data: { payoutStatus: "FAILED" } });
+  private transfer(order: PayableOrder, account: PayoutAccount, amountMinor: number): Promise<string> {
+    if (account.provider === BANK_PAYOUT_PROVIDER) {
+      return this.bankTransfer(order, account, amountMinor);
+    }
+    return this.gateway.transfer({ accountId: account.providerAccountId, amountMinor, currency: order.currency, idempotencyKey: `storefront-payout:${order.id}` });
+  }
+
+  private async bankTransfer(order: PayableOrder, account: PayoutAccount, amountMinor: number): Promise<string> {
+    const payouts = this.payments.bankPayouts(order.countryCode);
+    if (!payouts || payouts.mode !== account.mode || !account.bankCode || !account.accountName || !account.accountNumberEncrypted) {
+      throw new TransferError("The vendor's bank account can't be paid from this payment account", true);
+    }
+    try {
+      return await payouts.transfer({
+        bankCode: account.bankCode,
+        accountNumber: this.encryption.decrypt(account.accountNumberEncrypted, bankAccountContext(order.vendorId)),
+        accountName: account.accountName,
+        amountMinor,
+        currency: order.currency,
+        reference: `posygo-sp-${order.id}-${order.payoutAttempt}`,
+        narration: `Posygo sales ${order.reference}`,
+      });
+    } catch (error) {
+      throw new TransferError(error instanceof Error ? error.message : "The transfer failed", error instanceof FlutterwaveRequestError && error.definite);
+    }
+  }
+
+  private async transferUpdated({ accountKey, transferId, payouts }: BankTransferUpdate): Promise<void> {
+    const order = await this.prisma.storefrontOrder.findFirst({ where: { countryCode: accountKey, payoutTransferId: transferId, payoutStatus: "PAID" } });
+    if (!order) {
+      return;
+    }
+    const { status, reference } = await payouts.status(transferId);
+    if (status !== "FAILED" || reference !== `posygo-sp-${order.id}-${order.payoutAttempt}`) {
+      return;
+    }
+    const reopened = await this.prisma.storefrontOrder.updateMany({ where: { id: order.id, payoutStatus: "PAID", payoutTransferId: transferId }, data: { payoutPaidAt: null } });
+    if (reopened.count === 0) {
+      return;
+    }
+    await this.audit.record({
+      actor: SYSTEM_ACTOR,
+      action: "storefront.payout_bounced",
+      resourceType: "storefront_order",
+      resourceId: order.id,
+      vendorId: order.vendorId,
+      countryCode: order.countryCode,
+      after: { transferId },
+    });
+    await this.markFailed(order, "The vendor's bank returned the transfer", true);
+  }
+
+  private async markFailed(order: { id: string; reference: string; countryCode: string }, reason: string, nextAttempt = false): Promise<void> {
+    await this.prisma.storefrontOrder.update({ where: { id: order.id }, data: { payoutStatus: "FAILED", ...(nextAttempt ? { payoutAttempt: { increment: 1 } } : {}) } });
     await this.staffAlerts.raise("storePayouts", { countryCode: order.countryCode, title: `Store payout failed for order ${order.reference}`, body: `${reason}, so the vendor hasn't been paid yet.` });
   }
 }

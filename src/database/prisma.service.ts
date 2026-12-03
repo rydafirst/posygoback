@@ -56,6 +56,8 @@ const LOCKABLE_TABLES = {
   shoppingRequests: "shopping_requests",
   vendorActivationPayments: "vendor_activation_payments",
   identityChecks: "identity_checks",
+  purchaseOrders: "purchase_orders",
+  supplierStatements: "supplier_statements",
 } as const;
 
 export type LockableTable = keyof typeof LOCKABLE_TABLES;

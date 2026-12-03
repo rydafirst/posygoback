@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../generated/prisma/client";
 import { FieldEncryptionService } from "../../infrastructure/crypto/field-encryption.service";
 import type { DeliverySpeed, ShipTo, StorefrontOrderView, StorefrontReturnView } from "../../shared";
+import { sellerView } from "./checkout/seller-of-record";
 
 export const STOREFRONT_ORDER_INCLUDE = {
   vendor: { select: { businessName: true, storefront: { select: { displayName: true, slug: true } } } },
@@ -20,10 +21,14 @@ const RETURNABLE_STATUSES = new Set(["SHIPPED", "DELIVERED"]);
 const OPEN_RETURN_STATUSES = new Set(["REQUESTED", "APPROVED"]);
 const PAYOUT_NOT_SENT = new Set(["HELD", "FAILED"]);
 
-type ReturnableOrder = Pick<StorefrontOrderRow, "status" | "returnsUntil" | "refundedMinor" | "totalMinor" | "payoutStatus"> & { returns: Pick<ReturnRow, "status">[] };
+type ReturnableOrder = Pick<StorefrontOrderRow, "status" | "returnsUntil" | "refundedMinor" | "totalMinor" | "payoutStatus" | "sellerOfRecord"> & { returns: Pick<ReturnRow, "status">[] };
+
+function payoutStillHeld(order: Pick<StorefrontOrderRow, "payoutStatus" | "sellerOfRecord">): boolean {
+  return order.sellerOfRecord === "POSYGO" || PAYOUT_NOT_SENT.has(order.payoutStatus);
+}
 
 export function returnBlocker(order: ReturnableOrder, now = new Date()): string | null {
-  if (!RETURNABLE_STATUSES.has(order.status) || order.refundedMinor >= order.totalMinor || !PAYOUT_NOT_SENT.has(order.payoutStatus)) {
+  if (!RETURNABLE_STATUSES.has(order.status) || order.refundedMinor >= order.totalMinor || !payoutStillHeld(order)) {
     return "This order can't be returned right now.";
   }
   if (!order.returnsUntil) {
@@ -65,16 +70,18 @@ export class StorefrontRepository {
   view(row: StorefrontOrderRow, audience: OrderAudience): StorefrontOrderView {
     const money = audience === "STAFF" || audience === "VENDOR";
     const receipt = audience === "RECEIPT";
+    const hideShopper = receipt || (audience === "VENDOR" && row.sellerOfRecord === "POSYGO");
+    const storeName = row.vendor.storefront?.displayName ?? row.vendor.businessName;
     return {
       id: row.id,
       reference: row.reference,
-      storeName: row.vendor.storefront?.displayName ?? row.vendor.businessName,
+      storeName,
       storeSlug: row.vendor.storefront?.slug ?? null,
       status: row.status,
       currency: row.currency,
-      buyerName: receipt ? "" : row.buyerName,
+      buyerName: hideShopper ? "" : row.buyerName,
       buyerEmail: audience === "STAFF" || audience === "BUYER" ? row.buyerEmail : null,
-      recipientCity: receipt ? "" : row.recipientCity,
+      recipientCity: hideShopper ? "" : row.recipientCity,
       destinationCountryCode: row.destinationCountryCode,
       lines: row.lines.map((line) => ({ productId: line.productId, productName: line.productName, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor })),
       goodsMinor: Number(row.goodsMinor),
@@ -85,6 +92,7 @@ export class StorefrontRepository {
       taxIncluded: row.taxIncluded,
       totalMinor: Number(row.totalMinor),
       refundedMinor: Number(row.refundedMinor),
+      seller: sellerView(row.sellerOfRecord, storeName),
       vendorShareMinor: money ? Number(row.vendorShareMinor) : null,
       platformShareMinor: audience === "STAFF" ? Number(row.platformShareMinor) : null,
       payoutStatus: money ? row.payoutStatus : null,

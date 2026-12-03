@@ -6,6 +6,7 @@ import {
   type BoxCounts,
   type FeeSchedule,
   FeeQuoteError,
+  fulfilmentFee,
   onboardingFee,
   type PartnerEntryType,
   type PartnerRates,
@@ -78,10 +79,11 @@ export class PartnerEarningsService {
     if (!partner || (await tx.orderDispatchPhoto.count({ where: { orderId: order.id } })) === 0) {
       return;
     }
-    const rates = partnerRates(await this.schedule(tx, order.feeScheduleId, null));
+    const schedule = await this.schedule(tx, order.feeScheduleId, null);
+    const rates = partnerRates(schedule);
     await this.credit(tx, partner, rates, {
       type: "FULFILMENT",
-      grossMinor: partnerShare(Number(order.fulfilmentFeeMinor), rates.fulfilmentShareBps, partner.founding, rates),
+      grossMinor: partnerShare(await this.packingFee(tx, order.id, Number(order.fulfilmentFeeMinor), schedule), rates.fulfilmentShareBps, partner.founding, rates),
       description: `Packed and handed off ${order.reference}`,
       idempotencyKey: `order:${order.id}`,
       reference: { type: "order", id: order.id },
@@ -139,6 +141,17 @@ export class PartnerEarningsService {
         releaseOn: addDays(startOfUtcDay(new Date()), rates.holdbackDays),
       });
     }
+  }
+
+  private async packingFee(tx: Prisma.TransactionClient, orderId: string, chargedMinor: number, schedule: FeeSchedule): Promise<number> {
+    const order = await tx.order.findUnique({ where: { id: orderId }, select: { stockOwner: true, lines: { select: { quantity: true } } } });
+    if (order?.stockOwner !== "POSYGO") {
+      return chargedMinor;
+    }
+    return fulfilmentFee(
+      schedule,
+      order.lines.reduce((total, line) => total + line.quantity, 0),
+    );
   }
 
   private async partnerOf(tx: Prisma.TransactionClient, warehouseId: string): Promise<EarningPartner | null> {

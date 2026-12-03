@@ -189,6 +189,7 @@ export class CatalogueService {
       name: row.name,
       variantLabel: row.variantLabel,
       hsCode: row.hsCode,
+      category: row.category,
       countryOfOrigin: row.countryOfOrigin,
       declaredValue: { amountMinor: row.declaredValueMinor, currency: row.currency },
       weightGrams: row.weightGrams,

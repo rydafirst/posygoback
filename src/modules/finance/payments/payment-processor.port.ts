@@ -62,6 +62,8 @@ export interface PaymentProcessor {
   createOrderCheckout(request: OrderCheckoutRequest): Promise<CheckoutSession>;
   createActivationCheckout(request: ActivationCheckoutRequest): Promise<CheckoutSession>;
   refund(request: RefundRequest): Promise<string>;
+  confirm?(event: PaymentEvent): Promise<void>;
+  transferId?(payload: unknown): string | null;
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): PaymentEvent & { type: string; payload: unknown };
 }
 

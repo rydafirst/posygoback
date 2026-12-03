@@ -18,6 +18,66 @@ enum CountryStatus {
   @@map("country_status")
 }
 
+enum CommercialModel {
+  FULFILMENT
+  WHOLESALE
+
+  @@map("commercial_model")
+}
+
+enum StockOwner {
+  VENDOR
+  POSYGO
+
+  @@map("stock_owner")
+}
+
+enum SellerOfRecord {
+  VENDOR
+  POSYGO
+
+  @@map("seller_of_record")
+}
+
+enum SupplierEntryType {
+  UNIT_SOLD
+  RETURN_REVERSAL
+  FAULTY_CHARGEBACK
+  UNSOLD_BUYOUT
+  PAYMENT
+  ADJUSTMENT
+
+  @@map("supplier_entry_type")
+}
+
+enum SupplierStatementStatus {
+  DRAFT
+  APPROVED
+  PAYING
+  PAID
+  VOID
+
+  @@map("supplier_statement_status")
+}
+
+enum LotSettlement {
+  BOUGHT_OUT
+  RETURNED
+
+  @@map("lot_settlement")
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  RECEIVED
+  CANCELLED
+
+  @@map("purchase_order_status")
+}
+
 enum Role {
   VENDOR_OWNER
   VENDOR_MEMBER
@@ -111,6 +171,8 @@ enum LegalDocumentKind {
   NON_DIVERSION
   DATA_PROCESSING
   INSURANCE_OBLIGATION
+  SUPPLY_AGREEMENT
+  TERMS_OF_SALE
 
   @@map("legal_document_kind")
 }
@@ -286,15 +348,16 @@ enum AdjustmentStatus {
 }
 
 model Country {
-  code            String        @id @db.Char(2)
-  name            String        @db.VarChar(80)
-  currency        String        @db.Char(3)
-  status          CountryStatus @default(PROSPECTIVE)
+  code            String          @id @db.Char(2)
+  name            String          @db.VarChar(80)
+  currency        String          @db.Char(3)
+  status          CountryStatus   @default(PROSPECTIVE)
+  commercialModel CommercialModel @default(FULFILMENT) @map("commercial_model")
   config          Json
-  statusReason    String?       @map("status_reason") @db.VarChar(500)
-  statusChangedAt DateTime?     @map("status_changed_at") @db.Timestamptz(6)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  statusReason    String?         @map("status_reason") @db.VarChar(500)
+  statusChangedAt DateTime?       @map("status_changed_at") @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   users              User[]
   vendors            Vendor[]
@@ -327,6 +390,9 @@ model Country {
 
   taxObligations TaxObligation[]
 
+  purchaseOrders PurchaseOrder[]
+  productPrices  ProductCountryPrice[]
+
   @@index([status], map: "countries_status_idx")
   @@map("countries")
 }
@@ -341,6 +407,7 @@ model Vendor {
   activationDueAt          DateTime?     @map("activation_due_at") @db.Timestamptz(6)
   deactivatedAt            DateTime?     @map("deactivated_at") @db.Timestamptz(6)
   statusBeforeDeactivation VendorStatus? @map("status_before_deactivation")
+  supplierPayoutMethod     String        @default("SWIFT") @map("supplier_payout_method") @db.VarChar(20)
   createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -372,6 +439,7 @@ model Vendor {
 
   custodyClaims    CustodyClaim[]
   storefront       Storefront?
+  publishableKeys  PublishableKey[]
   payoutAccount    VendorPayoutAccount?
   discountCodes    DiscountCode[]
   storefrontOrders StorefrontOrder[]
@@ -385,6 +453,12 @@ model Vendor {
   referralsMade Referral[]    @relation("ReferralReferrer")
 
   activationPayments VendorActivationPayment[]
+
+  purchaseOrders        PurchaseOrder[]
+  supplierEntries       SupplierLedgerEntry[]
+  supplierStatements    SupplierStatement[]
+  supplierPayoutAccount SupplierPayoutAccount?
+  productPrices         ProductCountryPrice[]
 
   @@index([countryCode, status], map: "vendors_country_status_idx")
   @@map("vendors")
@@ -413,66 +487,66 @@ model User {
   vendor  Vendor?  @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "users_vendor_id_vendors_id_fk")
   country Country? @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "users_country_code_countries_code_fk")
 
-  verificationCodes       VerificationCode[]
-  sessions                Session[]
-  formDrafts              FormDraft[]
-  emailSettingsChanged    StaffEmailSetting[]
-  recoveryCodes           RecoveryCode[]
-  files                   StoredFile[]
-  acceptances             AgreementAcceptance[]
-  legalDocuments          LegalDocument[]
-  vendorInvitations       VendorInvitation[]
-  chatMessages            ChatMessage[]
-  chatReads               ChatRead[]
-  verificationDecisions   VendorVerification[]
-  inboundCreated          InboundShipment[]            @relation("InboundCreatedBy")
-  inboundReceived         InboundShipment[]            @relation("InboundReceivedBy")
-  inboundMessages         InboundMessage[]
-  movements               InventoryMovement[]
-  custodyEvents           CustodyEvent[]
-  staffInvitations        StaffInvitation[]
-  feeSchedulesProposed    FeeSchedule[]                @relation("FeeScheduleProposedBy")
-  feeSchedulesDecided     FeeSchedule[]                @relation("FeeScheduleDecidedBy")
-  ledgerEntries           LedgerEntry[]
-  topUps                  TopUp[]
-  adjustmentsRequested    WalletAdjustment[]           @relation("AdjustmentRequestedBy")
-  adjustmentsDecided      WalletAdjustment[]           @relation("AdjustmentDecidedBy")
-  partnerAdjustmentsRequested PartnerAdjustment[]      @relation("PartnerAdjustmentRequestedBy")
-  boxRepacks              BoxRepack[]
-  boxChecks               BoxCheck[]
-  outreachContactsCreated OutreachContact[]
-  outreachMessagesSent    OutreachMessage[]
-  partnerAdjustmentsDecided   PartnerAdjustment[]      @relation("PartnerAdjustmentDecidedBy")
-  apiKeysCreated          ApiKey[]                     @relation("ApiKeyCreator")
-  storeConnectionsCreated StoreConnection[]            @relation("StoreConnectionCreator")
-  ordersCreated           Order[]                      @relation("OrderCreator")
-  ordersPacked            Order[]                      @relation("OrderPacker")
-  labelsBought            Order[]                      @relation("OrderLabelBuyer")
-  orderEvents             OrderEvent[]                 @relation("OrderEventActor")
-  cancellationsRequested  OrderCancellationRequest[]   @relation("CancellationRequester")
-  cancellationsDecided    OrderCancellationRequest[]   @relation("CancellationDecider")
-  orderImports            OrderImportBatch[]           @relation("OrderImportCreator")
-  partner                 FulfilmentPartner?           @relation("PartnerUsers", fields: [partnerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  partnersCreated         FulfilmentPartner[]          @relation("PartnerCreator")
-  partnerChecksSubmitted  PartnerCheck[]               @relation("CheckSubmitter")
-  partnerChecksReviewed   PartnerCheck[]               @relation("CheckReviewer")
-  partnerAcceptances      PartnerAgreementAcceptance[]
-  insuranceUploaded       PartnerInsurancePolicy[]     @relation("InsuranceUploader")
-  insuranceReviewed       PartnerInsurancePolicy[]     @relation("InsuranceReviewer")
-  securitiesRecorded      PartnerSecurity[]            @relation("SecurityRecorder")
-  securitiesReleased      PartnerSecurity[]            @relation("SecurityReleaser")
-  securitiesConfirmed     PartnerSecurity[]            @relation("SecurityConfirmer")
-  partnersApproved        FulfilmentPartner[]          @relation("PartnerApprover")
-  callsRecorded           PartnerCheck[]               @relation("CallRecorder")
-  dispatchPhotos          OrderDispatchPhoto[]
-  stockCountsRequested    StockCount[]                 @relation("StockCountRequester")
-  stockCountsSubmitted    StockCount[]                 @relation("StockCountSubmitter")
-  stockCountsResolved     StockCount[]                 @relation("StockCountResolver")
-  mysteryOrdersCreated    MysteryOrder[]               @relation("MysteryCreator")
-  mysteryOrdersAssessed   MysteryOrder[]               @relation("MysteryAssessor")
-  partnerLedgerEntries    PartnerLedgerEntry[]
-  partnerPayoutsRequested PartnerPayout[]              @relation("PayoutRequester")
-  partnerPayoutsDecided   PartnerPayout[]              @relation("PayoutDecider")
+  verificationCodes           VerificationCode[]
+  sessions                    Session[]
+  formDrafts                  FormDraft[]
+  emailSettingsChanged        StaffEmailSetting[]
+  recoveryCodes               RecoveryCode[]
+  files                       StoredFile[]
+  acceptances                 AgreementAcceptance[]
+  legalDocuments              LegalDocument[]
+  vendorInvitations           VendorInvitation[]
+  chatMessages                ChatMessage[]
+  chatReads                   ChatRead[]
+  verificationDecisions       VendorVerification[]
+  inboundCreated              InboundShipment[]            @relation("InboundCreatedBy")
+  inboundReceived             InboundShipment[]            @relation("InboundReceivedBy")
+  inboundMessages             InboundMessage[]
+  movements                   InventoryMovement[]
+  custodyEvents               CustodyEvent[]
+  staffInvitations            StaffInvitation[]
+  feeSchedulesProposed        FeeSchedule[]                @relation("FeeScheduleProposedBy")
+  feeSchedulesDecided         FeeSchedule[]                @relation("FeeScheduleDecidedBy")
+  ledgerEntries               LedgerEntry[]
+  topUps                      TopUp[]
+  adjustmentsRequested        WalletAdjustment[]           @relation("AdjustmentRequestedBy")
+  adjustmentsDecided          WalletAdjustment[]           @relation("AdjustmentDecidedBy")
+  partnerAdjustmentsRequested PartnerAdjustment[]          @relation("PartnerAdjustmentRequestedBy")
+  boxRepacks                  BoxRepack[]
+  boxChecks                   BoxCheck[]
+  outreachContactsCreated     OutreachContact[]
+  outreachMessagesSent        OutreachMessage[]
+  partnerAdjustmentsDecided   PartnerAdjustment[]          @relation("PartnerAdjustmentDecidedBy")
+  apiKeysCreated              ApiKey[]                     @relation("ApiKeyCreator")
+  storeConnectionsCreated     StoreConnection[]            @relation("StoreConnectionCreator")
+  ordersCreated               Order[]                      @relation("OrderCreator")
+  ordersPacked                Order[]                      @relation("OrderPacker")
+  labelsBought                Order[]                      @relation("OrderLabelBuyer")
+  orderEvents                 OrderEvent[]                 @relation("OrderEventActor")
+  cancellationsRequested      OrderCancellationRequest[]   @relation("CancellationRequester")
+  cancellationsDecided        OrderCancellationRequest[]   @relation("CancellationDecider")
+  orderImports                OrderImportBatch[]           @relation("OrderImportCreator")
+  partner                     FulfilmentPartner?           @relation("PartnerUsers", fields: [partnerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  partnersCreated             FulfilmentPartner[]          @relation("PartnerCreator")
+  partnerChecksSubmitted      PartnerCheck[]               @relation("CheckSubmitter")
+  partnerChecksReviewed       PartnerCheck[]               @relation("CheckReviewer")
+  partnerAcceptances          PartnerAgreementAcceptance[]
+  insuranceUploaded           PartnerInsurancePolicy[]     @relation("InsuranceUploader")
+  insuranceReviewed           PartnerInsurancePolicy[]     @relation("InsuranceReviewer")
+  securitiesRecorded          PartnerSecurity[]            @relation("SecurityRecorder")
+  securitiesReleased          PartnerSecurity[]            @relation("SecurityReleaser")
+  securitiesConfirmed         PartnerSecurity[]            @relation("SecurityConfirmer")
+  partnersApproved            FulfilmentPartner[]          @relation("PartnerApprover")
+  callsRecorded               PartnerCheck[]               @relation("CallRecorder")
+  dispatchPhotos              OrderDispatchPhoto[]
+  stockCountsRequested        StockCount[]                 @relation("StockCountRequester")
+  stockCountsSubmitted        StockCount[]                 @relation("StockCountSubmitter")
+  stockCountsResolved         StockCount[]                 @relation("StockCountResolver")
+  mysteryOrdersCreated        MysteryOrder[]               @relation("MysteryCreator")
+  mysteryOrdersAssessed       MysteryOrder[]               @relation("MysteryAssessor")
+  partnerLedgerEntries        PartnerLedgerEntry[]
+  partnerPayoutsRequested     PartnerPayout[]              @relation("PayoutRequester")
+  partnerPayoutsDecided       PartnerPayout[]              @relation("PayoutDecider")
 
   claimsAssessed           CustodyClaim[]        @relation("ClaimAssessor")
   claimsDecided            CustodyClaim[]        @relation("ClaimDecider")
@@ -503,6 +577,14 @@ model User {
   supportCasesResolved SupportCase[]       @relation("SupportCaseResolver")
 
   productsCreated Product[] @relation("ProductCreator")
+
+  supplierStatementsApproved SupplierStatement[]   @relation("SupplierStatementApprover")
+  supplierPaymentsRecorded   SupplierStatement[]   @relation("SupplierPaymentRecorder")
+  supplierEntriesCreated     SupplierLedgerEntry[] @relation("SupplierEntryCreator")
+  publishableKeysCreated PublishableKey[] @relation("PublishableKeyCreator")
+  purchaseOrdersCreated      PurchaseOrder[]       @relation("PurchaseOrderCreator")
+  purchaseOrdersResponded    PurchaseOrder[]       @relation("PurchaseOrderResponder")
+  pricesApproved             ProductCountryPrice[] @relation("ProductPriceApprover")
 
   @@index([vendorId], map: "users_vendor_idx")
   @@index([partnerId], map: "users_partner_idx")
@@ -703,8 +785,8 @@ model VendorCountry {
   countryCode String   @map("country_code") @db.Char(2)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  vendor  Vendor  @relation(fields: [vendorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "vendor_countries_vendor_id_vendors_id_fk")
-  country Country @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "vendor_countries_country_code_countries_code_fk")
+  vendor       Vendor                     @relation(fields: [vendorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "vendor_countries_vendor_id_vendors_id_fk")
+  country      Country                    @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "vendor_countries_country_code_countries_code_fk")
   requirements VendorCountryRequirement[]
 
   @@id([vendorId, countryCode], map: "vendor_countries_vendor_id_country_code_pk")
@@ -819,6 +901,9 @@ model Product {
 
   returnLines VendorReturnLine[]
 
+  countryPrices      ProductCountryPrice[]
+  purchaseOrderLines PurchaseOrderLine[]
+
   createdById String? @map("created_by_id") @db.Uuid
   createdBy   User?   @relation("ProductCreator", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "products_created_by_id_users_id_fk")
 
@@ -873,22 +958,25 @@ model InboundShipment {
   holdPlacedAt        DateTime?      @map("hold_placed_at") @db.Timestamptz(6)
   holdPaidAt          DateTime?      @map("hold_paid_at") @db.Timestamptz(6)
   statusBeforeHold    InboundStatus? @map("status_before_hold")
+  purchaseOrderId     String?        @map("purchase_order_id") @db.Uuid
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  feeSchedule  FeeSchedule?     @relation(fields: [feeScheduleId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_fee_schedule_id_fee_schedules_id_fk")
-  vendor       Vendor           @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_vendor_id_vendors_id_fk")
-  warehouse    Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_warehouse_id_warehouses_id_fk")
-  country      Country          @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_country_code_countries_code_fk")
-  creator      User             @relation("InboundCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_created_by_users_id_fk")
-  receiver     User?            @relation("InboundReceivedBy", fields: [receivedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_received_by_users_id_fk")
-  lines        InboundLine[]
-  photos       InboundPhoto[]
-  messages     InboundMessage[]
-  lots         StockLot[]
-  storageBoxes StorageBox[]
+  purchaseOrder PurchaseOrder?   @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_purchase_order_id_fk")
+  feeSchedule   FeeSchedule?     @relation(fields: [feeScheduleId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_fee_schedule_id_fee_schedules_id_fk")
+  vendor        Vendor           @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_vendor_id_vendors_id_fk")
+  warehouse     Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_warehouse_id_warehouses_id_fk")
+  country       Country          @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_country_code_countries_code_fk")
+  creator       User             @relation("InboundCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_created_by_users_id_fk")
+  receiver      User?            @relation("InboundReceivedBy", fields: [receivedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "inbound_shipments_received_by_users_id_fk")
+  lines         InboundLine[]
+  photos        InboundPhoto[]
+  messages      InboundMessage[]
+  lots          StockLot[]
+  storageBoxes  StorageBox[]
 
   @@index([vendorId, createdAt], map: "inbound_vendor_created_idx")
+  @@index([purchaseOrderId], map: "inbound_purchase_order_idx")
   @@index([warehouseId, status, expectedArrivalDate], map: "inbound_warehouse_status_idx")
   @@map("inbound_shipments")
 }
@@ -940,20 +1028,25 @@ model InboundMessage {
 }
 
 model StockLot {
-  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code              String       @unique(map: "stock_lots_code_unique") @db.VarChar(64)
-  vendorId          String       @map("vendor_id") @db.Uuid
-  productId         String       @map("product_id") @db.Uuid
-  warehouseId       String       @map("warehouse_id") @db.Uuid
-  inboundId         String       @map("inbound_id") @db.Uuid
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code              String         @unique(map: "stock_lots_code_unique") @db.VarChar(64)
+  vendorId          String         @map("vendor_id") @db.Uuid
+  productId         String         @map("product_id") @db.Uuid
+  warehouseId       String         @map("warehouse_id") @db.Uuid
+  inboundId         String         @map("inbound_id") @db.Uuid
   condition         LotCondition
-  storageTier       StorageTier  @map("storage_tier")
-  quantityAvailable Int          @map("quantity_available")
-  quantityReserved  Int          @default(0) @map("quantity_reserved")
-  locationId        String?      @map("location_id") @db.Uuid
-  receivedAt        DateTime     @map("received_at") @db.Timestamptz(6)
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  storageTier       StorageTier    @map("storage_tier")
+  quantityAvailable Int            @map("quantity_available")
+  quantityReserved  Int            @default(0) @map("quantity_reserved")
+  owner             StockOwner     @default(VENDOR)
+  settleBy          DateTime?      @map("settle_by") @db.Timestamptz(6)
+  settledAt         DateTime?      @map("settled_at") @db.Timestamptz(6)
+  settlement        LotSettlement?
+  settlementAlerts  Int            @default(0) @map("settlement_alerts")
+  locationId        String?        @map("location_id") @db.Uuid
+  receivedAt        DateTime       @map("received_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   vendor        Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "stock_lots_vendor_id_vendors_id_fk")
   product       Product             @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "stock_lots_product_id_products_id_fk")
@@ -970,7 +1063,10 @@ model StockLot {
 
   returnLines VendorReturnLine[]
 
+  supplierEntries SupplierLedgerEntry[]
+
   @@index([vendorId, productId], map: "stock_lots_vendor_product_idx")
+  @@index([owner, settleBy], map: "stock_lots_owner_settle_idx")
   @@index([warehouseId, locationId], map: "stock_lots_warehouse_location_idx")
   @@map("stock_lots")
 }
@@ -1408,7 +1504,7 @@ model ApiKey {
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  vendor  Vendor  @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  vendor       Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   creator      User          @relation("ApiKeyCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   orders       Order[]
   shopifyShops ShopifyShop[]
@@ -1437,6 +1533,7 @@ model Order {
   currency               String              @db.Char(3)
   feeScheduleId          String              @map("fee_schedule_id") @db.Uuid
   fulfilmentFeeMinor     BigInt              @map("fulfilment_fee_minor")
+  stockOwner             StockOwner          @default(VENDOR) @map("stock_owner")
   shippingCostMinor      BigInt?             @map("shipping_cost_minor")
   shippingChargeMinor    BigInt?             @map("shipping_charge_minor")
   refundedMinor          BigInt              @default(0) @map("refunded_minor")
@@ -1496,13 +1593,13 @@ model Order {
   storefrontOrder StorefrontOrder?
 
   vendorReturns VendorReturn[]
+  boxChecks     BoxCheck[]
 
   @@index([vendorId, createdAt(sort: Desc)], map: "orders_vendor_idx")
   @@index([warehouseId, status], map: "orders_warehouse_status_idx")
   @@index([trackingNumber], map: "orders_tracking_number_idx")
   @@index([vendorId, source, createdAt], map: "orders_source_day_idx")
   @@map("orders")
-  boxChecks BoxCheck[]
 }
 
 model OrderLine {
@@ -1925,7 +2022,7 @@ model PartnerLedgerEntry {
   createdBy      String?          @map("created_by") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  partner FulfilmentPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  partner    FulfilmentPartner  @relation(fields: [partnerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   creator    User?              @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   adjustment PartnerAdjustment?
 
@@ -2332,6 +2429,10 @@ model VendorPayoutAccount {
   bankSummary       String?             @map("bank_summary") @db.VarChar(120)
   bankFingerprint   String?             @map("bank_fingerprint") @db.VarChar(120)
   detailsChangedAt  DateTime?           @map("details_changed_at") @db.Timestamptz(6)
+  bankCode          String?             @map("bank_code") @db.VarChar(20)
+  bankName          String?             @map("bank_name") @db.VarChar(120)
+  accountName       String?             @map("account_name") @db.VarChar(120)
+  accountNumberEncrypted String?        @map("account_number_encrypted")
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2432,6 +2533,7 @@ model StorefrontOrder {
   totalMinor             BigInt                @map("total_minor")
   vendorShareMinor       BigInt                @map("vendor_share_minor")
   platformShareMinor     BigInt                @map("platform_share_minor")
+  sellerOfRecord         SellerOfRecord        @default(VENDOR) @map("seller_of_record")
   provider               String                @db.VarChar(20)
   providerReference      String?               @map("provider_reference") @db.VarChar(255)
   paymentId              String?               @map("payment_id") @db.VarChar(255)
@@ -2446,6 +2548,7 @@ model StorefrontOrder {
   disputeOpen            Boolean               @default(false) @map("dispute_open")
   payoutTransferId       String?               @map("payout_transfer_id") @db.VarChar(255)
   payoutPaidAt           DateTime?             @map("payout_paid_at") @db.Timestamptz(6)
+  payoutAttempt          Int                   @default(0) @map("payout_attempt")
   refundedMinor          BigInt                @default(0) @map("refunded_minor")
   createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -2459,6 +2562,8 @@ model StorefrontOrder {
   returns         StorefrontReturn[]
 
   refunds StorefrontRefund[]
+
+  supplierEntries SupplierLedgerEntry[]
 
   @@index([vendorId, createdAt], map: "storefront_orders_vendor_idx")
   @@index([buyerEmail, createdAt], map: "storefront_orders_buyer_idx")
@@ -3303,21 +3408,21 @@ enum ShopifyRequestOutcome {
 }
 
 model ShopifyShop {
-  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopDomain           String    @unique(map: "shopify_shops_domain_unique") @map("shop_domain") @db.VarChar(255)
-  accessTokenEncrypted String?   @map("access_token_encrypted")
-  refreshTokenEncrypted String?  @map("refresh_token_encrypted")
-  accessTokenExpiresAt DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopDomain            String    @unique(map: "shopify_shops_domain_unique") @map("shop_domain") @db.VarChar(255)
+  accessTokenEncrypted  String?   @map("access_token_encrypted")
+  refreshTokenEncrypted String?   @map("refresh_token_encrypted")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
   refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
-  scopes               String    @default("") @db.VarChar(500)
-  vendorId             String?   @map("vendor_id") @db.Uuid
-  apiKeyId             String?   @map("api_key_id") @db.Uuid
-  country              String?   @db.Char(2)
-  fulfillmentServiceId String?   @map("fulfillment_service_id") @db.VarChar(120)
-  locationId           String?   @map("location_id") @db.VarChar(120)
-  installedAt          DateTime  @default(now()) @map("installed_at") @db.Timestamptz(6)
-  uninstalledAt        DateTime? @map("uninstalled_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  scopes                String    @default("") @db.VarChar(500)
+  vendorId              String?   @map("vendor_id") @db.Uuid
+  apiKeyId              String?   @map("api_key_id") @db.Uuid
+  country               String?   @db.Char(2)
+  fulfillmentServiceId  String?   @map("fulfillment_service_id") @db.VarChar(120)
+  locationId            String?   @map("location_id") @db.VarChar(120)
+  installedAt           DateTime  @default(now()) @map("installed_at") @db.Timestamptz(6)
+  uninstalledAt         DateTime? @map("uninstalled_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   vendor   Vendor?                    @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   apiKey   ApiKey?                    @relation(fields: [apiKeyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -3344,4 +3449,170 @@ model ShopifyFulfilmentRequest {
   @@index([outcome], map: "shopify_requests_outcome_idx")
   @@index([shopId, createdAt(sort: Desc)], map: "shopify_requests_shop_idx")
   @@map("shopify_fulfilment_requests")
+}
+
+model ProductCountryPrice {
+  productId      String    @map("product_id") @db.Uuid
+  countryCode    String    @map("country_code") @db.Char(2)
+  vendorId       String    @map("vendor_id") @db.Uuid
+  currency       String    @db.Char(3)
+  wholesaleMinor Int       @map("wholesale_minor")
+  rrpMinor       Int       @map("rrp_minor")
+  sellingMinor   Int?      @map("selling_minor")
+  commodityCode  String    @map("commodity_code") @db.VarChar(10)
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  approvedBy     String?   @map("approved_by") @db.Uuid
+  rejectedReason String?   @map("rejected_reason") @db.VarChar(500)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  product  Product @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "product_country_prices_product_fk")
+  country  Country @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "product_country_prices_country_fk")
+  vendor   Vendor  @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "product_country_prices_vendor_fk")
+  approver User?   @relation("ProductPriceApprover", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "product_country_prices_approver_fk")
+
+  @@id([productId, countryCode], map: "product_country_prices_pk")
+  @@index([countryCode, approvedAt], map: "product_country_prices_review_idx")
+  @@index([vendorId, countryCode], map: "product_country_prices_vendor_idx")
+  @@map("product_country_prices")
+}
+
+model PurchaseOrder {
+  id           String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference    String              @unique(map: "purchase_orders_reference_unique") @db.VarChar(20)
+  vendorId     String              @map("vendor_id") @db.Uuid
+  countryCode  String              @map("country_code") @db.Char(2)
+  currency     String              @db.Char(3)
+  status       PurchaseOrderStatus @default(DRAFT)
+  note         String?             @db.VarChar(1000)
+  statusReason String?             @map("status_reason") @db.VarChar(1000)
+  createdBy    String              @map("created_by") @db.Uuid
+  respondedBy  String?             @map("responded_by") @db.Uuid
+  sentAt       DateTime?           @map("sent_at") @db.Timestamptz(6)
+  respondedAt  DateTime?           @map("responded_at") @db.Timestamptz(6)
+  receivedAt   DateTime?           @map("received_at") @db.Timestamptz(6)
+  cancelledAt  DateTime?           @map("cancelled_at") @db.Timestamptz(6)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vendor    Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "purchase_orders_vendor_fk")
+  country   Country             @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "purchase_orders_country_fk")
+  creator   User                @relation("PurchaseOrderCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "purchase_orders_creator_fk")
+  responder User?               @relation("PurchaseOrderResponder", fields: [respondedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "purchase_orders_responder_fk")
+  lines     PurchaseOrderLine[]
+  inbounds  InboundShipment[]
+
+  @@index([vendorId, countryCode, createdAt], map: "purchase_orders_vendor_idx")
+  @@index([status, createdAt], map: "purchase_orders_status_idx")
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id              String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseOrderId String @map("purchase_order_id") @db.Uuid
+  productId       String @map("product_id") @db.Uuid
+  quantity        Int
+  unitCostMinor   Int    @map("unit_cost_minor")
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "purchase_order_lines_order_fk")
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "purchase_order_lines_product_fk")
+
+  @@unique([purchaseOrderId, productId], map: "purchase_order_lines_product_unique")
+  @@map("purchase_order_lines")
+}
+
+model SupplierLedgerEntry {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId          String            @map("vendor_id") @db.Uuid
+  countryCode       String            @map("country_code") @db.Char(2)
+  currency          String            @db.Char(3)
+  type              SupplierEntryType
+  amountMinor       BigInt            @map("amount_minor")
+  quantity          Int?
+  productId         String?           @map("product_id") @db.Uuid
+  stockLotId        String?           @map("stock_lot_id") @db.Uuid
+  storefrontOrderId String?           @map("storefront_order_id") @db.Uuid
+  statementId       String?           @map("statement_id") @db.Uuid
+  idempotencyKey    String            @unique(map: "supplier_ledger_entries_idempotency_unique") @map("idempotency_key") @db.VarChar(120)
+  note              String?           @db.VarChar(500)
+  createdBy         String?           @map("created_by") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_vendor_fk")
+  stockLot        StockLot?          @relation(fields: [stockLotId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_lot_fk")
+  storefrontOrder StorefrontOrder?   @relation(fields: [storefrontOrderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_order_fk")
+  statement       SupplierStatement? @relation(fields: [statementId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_statement_fk")
+  creator         User?              @relation("SupplierEntryCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_creator_fk")
+
+  @@index([vendorId, countryCode, statementId], map: "supplier_ledger_entries_open_idx")
+  @@map("supplier_ledger_entries")
+}
+
+model SupplierStatement {
+  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference          String                  @unique(map: "supplier_statements_reference_unique") @db.VarChar(24)
+  vendorId           String                  @map("vendor_id") @db.Uuid
+  countryCode        String                  @map("country_code") @db.Char(2)
+  currency           String                  @db.Char(3)
+  periodEnd          DateTime                @map("period_end") @db.Timestamptz(6)
+  totalMinor         BigInt                  @map("total_minor")
+  status             SupplierStatementStatus @default(DRAFT)
+  approvedBy         String?                 @map("approved_by") @db.Uuid
+  approvedAt         DateTime?               @map("approved_at") @db.Timestamptz(6)
+  paidBy             String?                 @map("paid_by") @db.Uuid
+  paidAt             DateTime?               @map("paid_at") @db.Timestamptz(6)
+  paymentRail        String?                 @map("payment_rail") @db.VarChar(20)
+  paymentReference   String?                 @map("payment_reference") @db.VarChar(120)
+  exportReference    String?                 @map("export_reference") @db.VarChar(60)
+  accountFingerprint String?                 @map("account_fingerprint") @db.VarChar(64)
+  paidAmountMinor    BigInt?                 @map("paid_amount_minor")
+  paidCurrency       String?                 @map("paid_currency") @db.Char(3)
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vendor   Vendor                @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_statements_vendor_fk")
+  approver User?                 @relation("SupplierStatementApprover", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_statements_approver_fk")
+  payer    User?                 @relation("SupplierPaymentRecorder", fields: [paidBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_statements_payer_fk")
+  entries  SupplierLedgerEntry[]
+
+  @@index([status, createdAt], map: "supplier_statements_status_idx")
+  @@index([vendorId, countryCode, createdAt], map: "supplier_statements_vendor_idx")
+  @@map("supplier_statements")
+}
+
+model SupplierPayoutAccount {
+  vendorId               String   @id @map("vendor_id") @db.Uuid
+  accountName            String   @map("account_name") @db.VarChar(120)
+  bankName               String   @map("bank_name") @db.VarChar(120)
+  bankAddress            String   @map("bank_address") @db.VarChar(300)
+  swiftCode              String   @map("swift_code") @db.VarChar(11)
+  accountNumberEncrypted String   @map("account_number_encrypted")
+  accountLast4           String   @map("account_last4") @db.VarChar(4)
+  currency               String   @db.Char(3)
+  fingerprint            String   @db.VarChar(64)
+  holdUntil              DateTime @map("hold_until") @db.Timestamptz(6)
+  changedAt              DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_payout_accounts_vendor_fk")
+
+  @@map("supplier_payout_accounts")
+}
+
+model PublishableKey {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId       String    @map("vendor_id") @db.Uuid
+  name           String    @db.VarChar(60)
+  keyId          String    @unique(map: "publishable_keys_key_id_unique") @map("key_id") @db.Char(24)
+  allowedOrigins String[]  @map("allowed_origins")
+  createdBy      String    @map("created_by") @db.Uuid
+  lastUsedAt     DateTime? @map("last_used_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vendor  Vendor @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "publishable_keys_vendor_fk")
+  creator User   @relation("PublishableKeyCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "publishable_keys_creator_fk")
+
+  @@index([vendorId, revokedAt], map: "publishable_keys_vendor_idx")
+  @@map("publishable_keys")
 }

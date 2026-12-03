@@ -21,10 +21,34 @@ import { InventoryService } from "./inventory/inventory.service";
 import { WarehouseAccessService } from "./warehouses/warehouse-access.service";
 import { WarehousesController } from "./warehouses/warehouses.controller";
 import { WarehousesService } from "./warehouses/warehouses.service";
+import { ProductPricesService } from "./wholesale/product-prices.service";
+import { PurchaseOrdersService } from "./wholesale/purchase-orders.service";
+import { SupplyAgreementService } from "./wholesale/supply-agreement.service";
+import { AdminWholesaleController, VendorWholesaleController } from "./wholesale/wholesale.controllers";
+import { WholesaleCountriesService } from "./wholesale/wholesale-countries.service";
+import { WholesaleInboundService } from "./wholesale/wholesale-inbound.service";
+import { AdminSettlementController, VendorSettlementController } from "./wholesale/settlement/settlement.controllers";
+import { SettlementDeadlinesService } from "./wholesale/settlement/settlement-deadlines.service";
+import { SupplierLedgerService } from "./wholesale/settlement/supplier-ledger.service";
+import { SupplierPayoutAccountsService } from "./wholesale/settlement/supplier-payout-accounts.service";
+import { SupplierLocalPayoutsService } from "./wholesale/settlement/supplier-local-payouts.service";
+import { SupplierStatementsService } from "./wholesale/settlement/supplier-statements.service";
+import { WholesaleJobs } from "./wholesale/settlement/wholesale.jobs";
 
 @Module({
   imports: [PartnerOperationsModule, FilesModule, OnboardingModule, FinanceModule],
-  controllers: [WarehousesController, CatalogueController, VendorInboundController, WarehouseInboundController, VendorInventoryController, WarehouseInventoryController],
+  controllers: [
+    WarehousesController,
+    CatalogueController,
+    VendorInboundController,
+    WarehouseInboundController,
+    VendorInventoryController,
+    WarehouseInventoryController,
+    VendorWholesaleController,
+    AdminWholesaleController,
+    VendorSettlementController,
+    AdminSettlementController,
+  ],
   providers: [
     StorageBoxesService,
     WarehouseAccessService,
@@ -39,7 +63,18 @@ import { WarehousesService } from "./warehouses/warehouses.service";
     ReceivingService,
     InventoryLedgerService,
     InventoryService,
+    WholesaleCountriesService,
+    WholesaleInboundService,
+    SupplyAgreementService,
+    ProductPricesService,
+    PurchaseOrdersService,
+    SupplierLedgerService,
+    SupplierPayoutAccountsService,
+    SupplierStatementsService,
+    SupplierLocalPayoutsService,
+    SettlementDeadlinesService,
+    WholesaleJobs,
   ],
-  exports: [InventoryLedgerService, WarehouseAccessService],
+  exports: [InventoryLedgerService, WarehouseAccessService, WholesaleCountriesService, SupplierLedgerService],
 })
 export class StockModule {}

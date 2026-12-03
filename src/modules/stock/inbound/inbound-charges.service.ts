@@ -7,6 +7,7 @@ import type { Prisma } from "../../../generated/prisma/client";
 import { type BoxCounts, type FeeSchedule, FeeQuoteError, type InboundEstimateInput, type InboundEstimateView, onboardingFee, type ShippingMode } from "../../../shared";
 import { FeeSchedulesService } from "../../finance/fees/fee-schedules.service";
 import { type PostingResult, WalletLedgerService } from "../../finance/wallets/wallet-ledger.service";
+import { WholesaleCountriesService } from "../wholesale/wholesale-countries.service";
 import type { InboundRow } from "./inbound.repository";
 
 @Injectable()
@@ -15,15 +16,23 @@ export class InboundChargesService {
     private readonly prisma: PrismaService,
     private readonly fees: FeeSchedulesService,
     private readonly ledger: WalletLedgerService,
+    private readonly wholesale: WholesaleCountriesService,
   ) {}
 
   async estimate(vendorId: string, countryCode: string, input: InboundEstimateInput): Promise<InboundEstimateView> {
+    const wholesale = await this.wholesale.find(countryCode);
+    if (wholesale) {
+      return { currency: wholesale.currency, firstShipment: false, stockingMinor: 0, storageMinor: 0, boxesMinor: 0, waivedMinor: 0, totalMinor: 0 };
+    }
     const active = await this.fees.active(countryCode);
     const firstShipment = await this.isFirstShipment(this.prisma, vendorId, null);
     return { currency: active.currency, firstShipment, ...this.quote(active.schedule, input.boxCounts, input.shippingMode, firstShipment) };
   }
 
   async chargeOnboarding(tx: Prisma.TransactionClient, principal: AuthPrincipal, existing: InboundRow, postings: PostingResult[]): Promise<Prisma.InboundShipmentUpdateInput> {
+    if (await this.wholesale.isWholesale(existing.countryCode, tx)) {
+      return { status: "SUBMITTED", submittedAt: new Date() };
+    }
     const active = await this.fees.active(existing.countryCode, tx);
     const walletId = await this.walletId(tx, existing);
     await lockRow(tx, "wallets", walletId);
@@ -65,7 +74,8 @@ export class InboundChargesService {
     }
     const schedule = await tx.feeSchedule.findUniqueOrThrow({ where: { id: existing.feeScheduleId }, select: { schedule: true } });
     const firstShipment = await this.isFirstShipment(tx, existing.vendorId, existing.id);
-    const overpaidMinor = Number(existing.onboardingFeeMinor) - this.owed(schedule.schedule as unknown as FeeSchedule, received, existing.shippingMode, firstShipment, Number(existing.onboardingFeeMinor));
+    const overpaidMinor =
+      Number(existing.onboardingFeeMinor) - this.owed(schedule.schedule as unknown as FeeSchedule, received, existing.shippingMode, firstShipment, Number(existing.onboardingFeeMinor));
     if (overpaidMinor <= 0) {
       return;
     }

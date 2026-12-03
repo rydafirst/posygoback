@@ -2,14 +2,17 @@ import { Injectable } from "@nestjs/common";
 
 import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
-import type { Prisma } from "../../../generated/prisma/client";
 import { type CountryConfig, type PublicProductView, type PublicStoreListing, type PublicStoreView, type StorefrontTone } from "../../../shared";
 import { CountriesRepository } from "../../countries/countries.repository";
 import { FilesService } from "../../files/files.service";
+import { WholesaleCountriesService } from "../../stock/wholesale/wholesale-countries.service";
+import { sellerView } from "../checkout/seller-of-record";
+import { WholesaleOffersService } from "../checkout/wholesale-offers.service";
+import { SHIPPING_WAREHOUSE } from "./shipping-warehouse";
 
-const SHIPPING_WAREHOUSE: Prisma.WarehouseWhereInput = { active: true, OR: [{ partnerId: null }, { partner: { status: "ACTIVE" } }] };
 const MARKETPLACE_LIMIT = 120;
 const LISTING_LIMIT = 5000;
+const WHOLESALE_RETURN_DAYS = 14;
 
 type StoreRow = { vendorId: string; slug: string; displayName: string; tone: string; vendor: { countryCode: string; country: { currency: string } } };
 
@@ -19,6 +22,8 @@ export class PublicStorefrontService {
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
     private readonly countries: CountriesRepository,
+    private readonly wholesale: WholesaleCountriesService,
+    private readonly offers: WholesaleOffersService,
   ) {}
 
   async listing(): Promise<PublicStoreListing[]> {
@@ -31,13 +36,17 @@ export class PublicStorefrontService {
     return stores.map((store) => ({ slug: store.slug, displayName: store.displayName, countryCode: store.vendor.countryCode, updatedAt: store.updatedAt.toISOString() }));
   }
 
-  async store(slug: string): Promise<PublicStoreView> {
+  async store(slug: string, market?: string): Promise<PublicStoreView> {
     const store = await this.prisma.storefront.findFirst({
       where: { slug, status: "LIVE", vendor: { status: "ACTIVE" } },
       include: { vendor: { select: { countryCode: true, country: { select: { currency: true, config: true } } } } },
     });
     if (!store) {
       throw Errors.notFound();
+    }
+    const wholesale = market ? await this.wholesale.find(market) : null;
+    if (wholesale) {
+      return this.wholesaleStore(store, wholesale.code);
     }
     const config = store.vendor.country.config as unknown as CountryConfig;
     return {
@@ -52,10 +61,16 @@ export class PublicStorefrontService {
       returnWindowDays: store.returnWindowDays,
       destinations: await this.countries.domesticDestinations(store.vendor.countryCode),
       products: await this.products([store]),
+      seller: sellerView("VENDOR", store.displayName),
+      brandSiteOrigins: await this.brandSiteOrigins(store.vendorId),
     };
   }
 
   async marketplace(countryCode: string, category?: string): Promise<PublicProductView[]> {
+    if (await this.wholesale.isWholesale(countryCode)) {
+      const stores = await this.prisma.storefront.findMany({ where: { status: "LIVE", vendor: { status: "ACTIVE" } }, take: 200 });
+      return (await this.wholesaleProducts(stores, countryCode, category)).slice(0, MARKETPLACE_LIMIT);
+    }
     const stores = await this.prisma.storefront.findMany({
       where: { status: "LIVE", vendor: { status: "ACTIVE", countryCode } },
       include: { vendor: { select: { countryCode: true, country: { select: { currency: true } } } } },
@@ -65,7 +80,10 @@ export class PublicStorefrontService {
   }
 
   async imageUrl(productId: string): Promise<string> {
-    const product = await this.prisma.product.findFirst({ where: { id: productId, listed: true, status: "ACTIVE", vendor: { storefront: { status: "LIVE" } } }, select: { imageFileId: true } });
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, status: "ACTIVE", vendor: { storefront: { status: "LIVE" } }, OR: [{ listed: true }, { countryPrices: { some: { approvedAt: { not: null } } } }] },
+      select: { imageFileId: true },
+    });
     if (!product?.imageFileId) {
       throw Errors.notFound();
     }
@@ -92,6 +110,7 @@ export class PublicStorefrontService {
       const store = byVendor.get(product.vendorId)!;
       return {
         id: product.id,
+        code: product.code,
         name: product.name,
         description: product.description,
         category: product.category,
@@ -103,6 +122,52 @@ export class PublicStorefrontService {
       };
     });
   }
-}
 
-export { SHIPPING_WAREHOUSE };
+  private async wholesaleStore(store: StoreRow & { about: string | null; returnsAllowed: boolean; returnWindowDays: number }, countryCode: string): Promise<PublicStoreView> {
+    const country = await this.countries.findByCode(countryCode);
+    if (!country) {
+      throw Errors.notFound();
+    }
+    return {
+      slug: store.slug,
+      displayName: store.displayName,
+      about: store.about,
+      tone: store.tone as StorefrontTone,
+      currency: country.currency,
+      countryCode,
+      pricesIncludeTax: country.config.tax.pricesIncludeTax,
+      returnsAllowed: true,
+      returnWindowDays: Math.max(store.returnWindowDays, WHOLESALE_RETURN_DAYS),
+      destinations: await this.countries.domesticDestinations(countryCode),
+      products: await this.wholesaleProducts([store], countryCode),
+      seller: sellerView("POSYGO", store.displayName),
+      brandSiteOrigins: await this.brandSiteOrigins(store.vendorId),
+    };
+  }
+
+  private async wholesaleProducts(stores: readonly Pick<StoreRow, "vendorId" | "slug" | "displayName" | "tone">[], countryCode: string, category?: string): Promise<PublicProductView[]> {
+    const byVendor = new Map(stores.map((store) => [store.vendorId, store]));
+    const country = await this.countries.findByCode(countryCode);
+    const offers = await this.offers.offers(countryCode, { vendorIds: [...byVendor.keys()], category });
+    return offers.map((offer) => {
+      const store = byVendor.get(offer.product.vendorId)!;
+      return {
+        id: offer.product.id,
+        code: offer.product.code,
+        name: offer.product.name,
+        description: offer.product.description,
+        category: offer.product.category,
+        priceMinor: offer.sellingMinor,
+        currency: country?.currency ?? "GBP",
+        inStock: offer.available > 0,
+        imageUrl: offer.product.imageFileId ? `/v1/public/products/${offer.product.id}/image` : null,
+        store: { slug: store.slug, displayName: store.displayName, tone: store.tone as StorefrontTone },
+      };
+    });
+  }
+
+  private async brandSiteOrigins(vendorId: string): Promise<string[]> {
+    const keys = await this.prisma.publishableKey.findMany({ where: { vendorId, revokedAt: null }, select: { allowedOrigins: true } });
+    return [...new Set(keys.flatMap((key) => key.allowedOrigins))];
+  }
+}

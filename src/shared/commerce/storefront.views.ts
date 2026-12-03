@@ -1,6 +1,7 @@
 import type { DestinationView } from "../country/country.schema";
 import type { StorefrontReturnStatus } from "./buyer.schema";
 import type { DiscountKind } from "./discount.schema";
+import type { PayoutRail } from "./payout-bank.schema";
 import type { DeliverySpeed, StorefrontOrderStatus, StorefrontStatus, StorefrontTone, VendorPayoutStatus } from "./storefront.schema";
 
 export interface VendorPayoutAccountView {
@@ -23,6 +24,7 @@ export interface StorefrontSettingsView {
   currency: string;
   listedProducts: number;
   payoutAccount: VendorPayoutAccountView | null;
+  payoutRail: PayoutRail;
   missing: string[];
 }
 
@@ -41,6 +43,7 @@ export interface ListingView {
 
 export interface PublicProductView {
   id: string;
+  code: string;
   name: string;
   description: string | null;
   category: string | null;
@@ -58,6 +61,15 @@ export interface PublicStoreListing {
   updatedAt: string;
 }
 
+export const SELLERS_OF_RECORD = ["VENDOR", "POSYGO"] as const;
+export type SellerOfRecord = (typeof SELLERS_OF_RECORD)[number];
+
+export interface SellerView {
+  kind: SellerOfRecord;
+  name: string;
+  address: string | null;
+}
+
 export interface PublicStoreView {
   slug: string;
   displayName: string;
@@ -70,6 +82,8 @@ export interface PublicStoreView {
   returnWindowDays: number;
   destinations: DestinationView[];
   products: PublicProductView[];
+  seller: SellerView;
+  brandSiteOrigins: string[];
 }
 
 export interface DeliveryOptionView {
@@ -90,6 +104,7 @@ export interface QuoteView {
   taxIncluded: boolean;
   taxLabel: string;
   options: DeliveryOptionView[];
+  seller: SellerView;
 }
 
 export interface CheckoutStartedView {
@@ -117,6 +132,7 @@ export interface StorefrontOrderView {
   taxIncluded: boolean;
   totalMinor: number;
   refundedMinor: number;
+  seller: SellerView;
   vendorShareMinor: number | null;
   platformShareMinor: number | null;
   payoutStatus: VendorPayoutStatus | null;

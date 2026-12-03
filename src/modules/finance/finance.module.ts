@@ -8,6 +8,7 @@ import { FinanceJobs } from "./jobs/finance.jobs";
 import { JobLockService } from "./jobs/job-lock.service";
 import { ReconciliationService } from "./jobs/reconciliation.service";
 import { StorageBillingService } from "./jobs/storage-billing.service";
+import { BankTransferEvents } from "./payments/bank-transfer-events";
 import { PaymentAccountsService } from "./payments/payment-accounts.service";
 import { OrderPaymentRouter } from "./payments/order-payment.router";
 import { PaymentEventsService } from "./payments/payment-events.service";
@@ -30,6 +31,7 @@ import { PublicPricesService } from "./fees/public-prices.service";
     FeeSchedulesService,
     PublicPricesService,
     PaymentAccountsService,
+    BankTransferEvents,
     PaymentEventsService,
     OrderPaymentRouter,
     TopUpsService,
@@ -45,6 +47,7 @@ import { PublicPricesService } from "./fees/public-prices.service";
     WalletAlertsService,
     FeeSchedulesService,
     PaymentAccountsService,
+    BankTransferEvents,
     StorageBillingService,
     OrderPaymentRouter,
     PaymentEventsService,

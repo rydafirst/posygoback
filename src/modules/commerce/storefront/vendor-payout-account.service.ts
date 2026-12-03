@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleInit } from "@nestjs/common";
 
 import type { AuthPrincipal, RequestMeta } from "../../../common/auth/auth-principal";
+import { Errors } from "../../../common/http/app-exception";
 import { APP_CONFIG } from "../../../config/config.module";
 import type { AppConfig } from "../../../config/config.schema";
 import { PrismaService } from "../../../database/prisma.service";
@@ -10,6 +11,9 @@ import { vendorIdOf } from "../../onboarding/scope";
 import { ConnectAccountEvents } from "../../partners/providers/connect-account-events";
 import { FRESH_PAYOUT_ACCOUNT, PAYOUT_GATEWAY, type PayoutGateway } from "../../partners/providers/partner-services.port";
 import { CommerceEmails } from "../commerce-emails";
+import { VendorBankPayoutService } from "./vendor-bank-payout.service";
+
+const NO_BANK_DETAILS = { bankCode: null, bankName: null, accountName: null, accountNumberEncrypted: null } as const;
 
 @Injectable()
 export class VendorPayoutAccountService implements OnModuleInit, OnApplicationBootstrap {
@@ -20,6 +24,7 @@ export class VendorPayoutAccountService implements OnModuleInit, OnApplicationBo
     private readonly accountEvents: ConnectAccountEvents,
     private readonly owners: WalletAlertsService,
     private readonly audit: AuditService,
+    private readonly bankPayouts: VendorBankPayoutService,
   ) {}
 
   onModuleInit(): void {
@@ -27,20 +32,23 @@ export class VendorPayoutAccountService implements OnModuleInit, OnApplicationBo
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    await this.prisma.vendorPayoutAccount.updateMany({ where: { mode: { not: this.gateway.mode }, status: { not: "ONBOARDING" } }, data: { status: "ONBOARDING" } });
+    await this.prisma.vendorPayoutAccount.updateMany({ where: { provider: this.gateway.provider, mode: { not: this.gateway.mode }, status: { not: "ONBOARDING" } }, data: { status: "ONBOARDING" } });
   }
 
   async startSetup(principal: AuthPrincipal, meta: RequestMeta): Promise<{ url: string }> {
     const vendorId = vendorIdOf(principal);
     const vendor = await this.prisma.vendor.findUniqueOrThrow({ where: { id: vendorId }, include: { payoutAccount: true } });
+    if (this.bankPayouts.rail(vendor.countryCode) === "BANK") {
+      throw Errors.invalidTransition("Add your bank account to get paid for your sales.");
+    }
     const existing = vendor.payoutAccount;
-    let accountId = existing?.mode === this.gateway.mode ? existing.providerAccountId : null;
+    let accountId = existing?.provider === this.gateway.provider && existing.mode === this.gateway.mode ? existing.providerAccountId : null;
     if (!accountId) {
       const owner = await this.prisma.user.findFirstOrThrow({ where: { vendorId, role: "VENDOR_OWNER" }, select: { email: true } });
       accountId = await this.gateway.createAccount({ ownerType: "VENDOR", ownerId: vendorId, email: owner.email, countryCode: vendor.countryCode });
       const account = { provider: this.gateway.provider, providerAccountId: accountId, mode: this.gateway.mode };
       if (existing) {
-        await this.prisma.vendorPayoutAccount.update({ where: { vendorId }, data: { ...account, ...FRESH_PAYOUT_ACCOUNT } });
+        await this.prisma.vendorPayoutAccount.update({ where: { vendorId }, data: { ...account, ...FRESH_PAYOUT_ACCOUNT, ...NO_BANK_DETAILS } });
       } else {
         await this.prisma.vendorPayoutAccount.createMany({ data: [{ vendorId, ...account }], skipDuplicates: true });
       }
@@ -58,7 +66,7 @@ export class VendorPayoutAccountService implements OnModuleInit, OnApplicationBo
 
   async refreshOwn(principal: AuthPrincipal): Promise<void> {
     const account = await this.prisma.vendorPayoutAccount.findUnique({ where: { vendorId: vendorIdOf(principal) } });
-    if (account?.mode === this.gateway.mode) {
+    if (account?.provider === this.gateway.provider && account.mode === this.gateway.mode) {
       await this.sync(account.providerAccountId);
     }
   }

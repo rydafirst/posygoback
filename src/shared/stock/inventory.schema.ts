@@ -72,6 +72,8 @@ export interface LotView {
   storageTier: StorageTier;
   quantityAvailable: number;
   quantityReserved: number;
+  ownedByPosygo: boolean;
+  settleBy: string | null;
   locationCode: string | null;
   inboundReference: string;
   receivedAt: string;

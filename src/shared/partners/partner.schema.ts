@@ -40,6 +40,7 @@ export const partnerApplicationSchema = partnerProfileSchema.extend({
   countryCode: isoCountryCode,
   heardFrom: z.enum(HEARD_FROM),
   referee: refereeSchema,
+  premisesPermission: z.literal(true, { message: "Confirm you can use this space for storing and packing goods" }),
   consent: z.literal(true, { message: "Confirm you've read how we use your details" }),
 });
 export type PartnerApplicationInput = z.infer<typeof partnerApplicationSchema>;

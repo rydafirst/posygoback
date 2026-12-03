@@ -26,10 +26,12 @@ import type { PostingResult } from "../../finance/wallets/wallet-ledger.service"
 import { SellerRequirementsService } from "../../onboarding/requirements/seller-requirements.service";
 import { vendorIdOf } from "../../onboarding/scope";
 import { VendorStandingService } from "../../onboarding/vendor-standing.service";
-import { fromDateOnly, toDateOnly, todayIso, uniqueViolationModel } from "../scope";
+import { fromDateOnly, todayIso, uniqueViolationModel } from "../scope";
+import { inboundColumns, inboundLineRows } from "./inbound-columns";
 import { StockEmails } from "../stock-emails";
 import { WarehouseAccessService } from "../warehouses/warehouse-access.service";
 import { InboundAlertsService } from "./inbound-alerts.service";
+import { WholesaleInboundService } from "../wholesale/wholesale-inbound.service";
 import { InboundChargesService } from "./inbound-charges.service";
 import { InboundRepository, type InboundRow } from "./inbound.repository";
 import { inboundReference } from "./references";
@@ -54,6 +56,7 @@ export class VendorInboundService {
     private readonly audit: AuditService,
     private readonly owners: InboundAlertsService,
     private readonly requirements: SellerRequirementsService,
+    private readonly wholesale: WholesaleInboundService,
   ) {}
 
   list(country: SellerCountry): Promise<InboundSummaryView[]> {
@@ -77,18 +80,20 @@ export class VendorInboundService {
       vendor.vendorId,
       input.lines.map((line) => line.productId),
     );
+    const purchaseOrderId = await this.wholesale.purchaseOrderFor(this.prisma, vendor.vendorId, country.countryCode, input, null);
     for (let attempt = 1; ; attempt++) {
       try {
         const inboundId = await this.prisma.$transaction(async (tx) => {
           const created = await tx.inboundShipment.create({
             data: {
-              ...this.columns(input),
+              ...inboundColumns(input),
+              purchaseOrderId,
               reference: inboundReference(country.countryCode),
               vendorId: vendor.vendorId,
               warehouseId: warehouse.id,
               countryCode: country.countryCode,
               createdBy: principal.userId,
-              lines: { create: this.lineRows(input) },
+              lines: { create: inboundLineRows(input) },
             },
           });
           await this.record(tx, principal, created, "inbound.created", meta);
@@ -119,8 +124,9 @@ export class VendorInboundService {
         vendor.vendorId,
         input.lines.map((line) => line.productId),
       );
+      const purchaseOrderId = await this.wholesale.purchaseOrderFor(tx, vendor.vendorId, existing.countryCode, input, existing.id);
       await tx.inboundLine.deleteMany({ where: { inboundId: existing.id } });
-      await tx.inboundShipment.update({ where: { id: existing.id }, data: { ...this.columns(input), warehouseId: warehouse.id, lines: { create: this.lineRows(input) } } });
+      await tx.inboundShipment.update({ where: { id: existing.id }, data: { ...inboundColumns(input), purchaseOrderId, warehouseId: warehouse.id, lines: { create: inboundLineRows(input) } } });
       await this.record(tx, principal, existing, "inbound.updated", meta);
     });
     return this.detail(principal, inboundId);
@@ -215,6 +221,7 @@ export class VendorInboundService {
       throw Errors.invalidTransition("That warehouse isn't taking deliveries right now. Edit the shipment to choose another.");
     }
     await this.capacity.assertCanAccept(tx, warehouse.id, existing.id);
+    await this.wholesale.assertStillOpen(tx, existing.purchaseOrderId, existing.countryCode);
     await this.requirements.assertComplete(tx, existing.vendorId, existing.countryCode);
   }
 
@@ -266,26 +273,10 @@ export class VendorInboundService {
     return existing;
   }
 
-  private columns(input: InboundInput) {
-    return {
-      shippingMode: input.shippingMode,
-      intoExistingBoxes: input.intoExistingBoxes,
-      expectedArrivalDate: toDateOnly(input.expectedArrivalDate),
-      carrier: input.carrier ?? null,
-      trackingNumber: input.trackingNumber ?? null,
-      notes: input.notes ?? null,
-      declaredBoxCounts: input.boxCounts,
-    };
-  }
-
   private async assertExistingBoxes(vendorId: string, warehouseId: string, input: InboundInput): Promise<void> {
     if (input.intoExistingBoxes && (await this.prisma.storageBox.count({ where: { vendorId, warehouseId, removedAt: null } })) === 0) {
       throw Errors.validation({ intoExistingBoxes: ["You don't have boxes at this hub yet, so this shipment needs its own."] });
     }
-  }
-
-  private lineRows(input: InboundInput) {
-    return input.lines.map((line) => ({ productId: line.productId, declaredQuantity: line.quantity }));
   }
 
   private assertArrivalDate(date: string): void {

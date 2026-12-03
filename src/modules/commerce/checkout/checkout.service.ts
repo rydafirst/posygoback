@@ -16,6 +16,7 @@ import { randomCode } from "../../stock/inbound/references";
 import { STOREFRONT_ORDER_INCLUDE, StorefrontRepository } from "../storefront.repository";
 import { CheckoutPreparationService, type PreparedCheckout } from "./checkout-preparation.service";
 import { DiscountsService } from "./discounts.service";
+import { sellerView } from "./seller-of-record";
 
 const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
 const PER_EMAIL = { name: "storefront-checkout-email", limit: 10, windowSeconds: 60 * 60 };
@@ -43,7 +44,7 @@ export class CheckoutService {
     const tax = prepared.tax;
     return {
       currency: prepared.currency,
-      lines: prepared.lines.map((line) => ({ productId: line.product.id, name: line.product.name, quantity: line.quantity, unitPriceMinor: line.product.retailPriceMinor ?? 0 })),
+      lines: prepared.lines.map((line) => ({ productId: line.product.id, name: line.product.name, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor })),
       goodsMinor: prepared.goodsMinor,
       discountMinor: prepared.discount?.minor ?? 0,
       discountProblem: prepared.discountProblem,
@@ -53,6 +54,7 @@ export class CheckoutService {
         const price = priceOrder({ lines, discountMinor: prepared.discount?.minor ?? 0, deliveryMinor: option.priceMinor, tax, region: input.shipTo.region, commissionBps: prepared.commissionBps });
         return { speed: option.speed, label: option.label, window: option.window, priceMinor: option.priceMinor, totalMinor: price.totalMinor, taxMinor: price.taxMinor };
       }),
+      seller: sellerView(prepared.sellerOfRecord, prepared.store.displayName),
     };
   }
 
@@ -107,11 +109,10 @@ export class CheckoutService {
           totalMinor: BigInt(price.totalMinor),
           vendorShareMinor: BigInt(price.vendorShareMinor),
           platformShareMinor: BigInt(price.platformShareMinor),
+          sellerOfRecord: prepared.sellerOfRecord,
           provider: processor.name,
           expiresAt,
-          lines: {
-            create: prepared.lines.map((line) => ({ productId: line.product.id, productName: line.product.name, quantity: line.quantity, unitPriceMinor: line.product.retailPriceMinor ?? 0 })),
-          },
+          lines: { create: prepared.lines.map((line) => ({ productId: line.product.id, productName: line.product.name, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor })) },
         },
       });
       await this.audit.record(
@@ -140,7 +141,7 @@ export class CheckoutService {
         itemCount: prepared.lines.reduce((total, line) => total + line.quantity, 0),
         customerEmail: input.buyerEmail,
         successUrl: `${web}/checkout/complete?order=${id}`,
-        cancelUrl: `${web}/store/${prepared.store.slug}?checkout=cancelled`,
+        cancelUrl: `${web}/store/${prepared.store.slug}?checkout=cancelled${prepared.sellerOfRecord === "POSYGO" ? `&market=${prepared.countryCode}` : ""}`,
         expiresAt,
       })
       .catch(async () => {
@@ -180,6 +181,6 @@ export class CheckoutService {
   }
 
   private pricedLines(prepared: PreparedCheckout) {
-    return prepared.lines.map((line) => ({ unitPriceMinor: line.product.retailPriceMinor ?? 0, quantity: line.quantity }));
+    return prepared.lines.map((line) => ({ unitPriceMinor: line.unitPriceMinor, quantity: line.quantity }));
   }
 }

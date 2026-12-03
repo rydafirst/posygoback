@@ -47,6 +47,7 @@ export class InboundRepository {
         photos: { orderBy: { createdAt: "asc" } },
         messages: { include: { author: { select: { email: true } } }, orderBy: { createdAt: "asc" } },
         country: { select: { currency: true } },
+        purchaseOrder: { select: { id: true, reference: true } },
       },
     });
     if (!row) {
@@ -62,6 +63,7 @@ export class InboundRepository {
         holdChargeMinor: row.holdChargeMinor === null ? null : Number(row.holdChargeMinor),
         holdPaidAt: row.holdPaidAt?.toISOString() ?? null,
       },
+      purchaseOrder: row.purchaseOrder,
       carrier: row.carrier,
       trackingNumber: row.trackingNumber,
       notes: row.notes,

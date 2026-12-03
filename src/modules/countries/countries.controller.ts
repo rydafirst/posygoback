@@ -1,6 +1,15 @@
 import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import { changeCountryStatusSchema, createCountrySchema, updateCountrySchema, type ChangeCountryStatusInput, type CreateCountryInput, type UpdateCountryInput } from "../../shared";
+import {
+  changeCommercialModelSchema,
+  changeCountryStatusSchema,
+  createCountrySchema,
+  updateCountrySchema,
+  type ChangeCommercialModelInput,
+  type ChangeCountryStatusInput,
+  type CreateCountryInput,
+  type UpdateCountryInput,
+} from "../../shared";
 import { z } from "zod";
 
 import type { AuthPrincipal, RequestMeta } from "../../common/auth/auth-principal";
@@ -65,5 +74,16 @@ export class AdminCountriesController {
     @Meta() meta: RequestMeta,
   ) {
     return this.countries.changeStatus(code, input, principal, meta);
+  }
+
+  @RequirePermission("countries.manage")
+  @Post(":code/commercial-model")
+  changeCommercialModel(
+    @Param("code", countryCodeParam) code: string,
+    @Body(new ZodValidationPipe(changeCommercialModelSchema)) input: ChangeCommercialModelInput,
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.countries.changeCommercialModel(code, input, principal, meta);
   }
 }

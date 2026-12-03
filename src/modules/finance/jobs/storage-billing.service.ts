@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { Injectable, Logger } from "@nestjs/common";
+import type { Prisma } from "../../../generated/prisma/client";
 
 import { addDays, startOfUtcDay } from "../../../common/dates";
 import { AppException } from "../../../common/http/app-exception";
@@ -15,6 +16,9 @@ import { WalletAlertsService } from "../wallets/wallet-alerts.service";
 import { WalletLedgerService } from "../wallets/wallet-ledger.service";
 
 export const BILLING_CYCLE_DAYS = 30;
+
+const VENDOR_OWNED = { inbound: { purchaseOrderId: null } };
+const POSYGO_OWNED = { inbound: { purchaseOrderId: { not: null } } };
 
 export interface BillingRunSummary {
   vendorsCharged: number;
@@ -49,7 +53,7 @@ export class StorageBillingService {
 
   async run(today: Date = startOfUtcDay(new Date())): Promise<BillingRunSummary> {
     const due = await this.prisma.storageBox.findMany({
-      where: { removedAt: null, nextBillingDate: { lte: today } },
+      where: { removedAt: null, nextBillingDate: { lte: today }, ...VENDOR_OWNED },
       distinct: ["vendorId", "warehouseId"],
       select: { vendorId: true, warehouse: { select: { countryCode: true, country: { select: { currency: true } } } } },
     });
@@ -67,12 +71,55 @@ export class StorageBillingService {
         this.logger.error(`Storage billing failed for vendor ${account.vendorId} in ${account.countryCode}: ${String(error)}`);
       }
     }
+    summary.boxesBilled += await this.creditPosygoStorage(today);
     return summary;
+  }
+
+  private async creditPosygoStorage(today: Date): Promise<number> {
+    const due = { removedAt: null, nextBillingDate: { lte: today }, ...POSYGO_OWNED };
+    const hubs = await this.prisma.storageBox.findMany({
+      where: due,
+      distinct: ["vendorId", "warehouseId"],
+      select: { vendorId: true, warehouseId: true, warehouse: { select: { countryCode: true } } },
+    });
+    for (const hub of hubs) {
+      await closeEmptyBoxes(this.prisma, hub.vendorId, hub.warehouseId);
+    }
+    let credited = 0;
+    for (const countryCode of new Set(hubs.map((hub) => hub.warehouse.countryCode))) {
+      try {
+        credited += await this.creditCountry(countryCode, { ...due, warehouse: { countryCode } }, today);
+      } catch (error) {
+        this.logger.error(`Posygo storage earnings failed in ${countryCode}: ${String(error)}`);
+      }
+    }
+    return credited;
+  }
+
+  private async creditCountry(countryCode: string, due: Prisma.StorageBoxWhereInput, today: Date): Promise<number> {
+    const { schedule } = await this.fees.active(countryCode);
+    const boxes = await this.prisma.storageBox.findMany({ where: due });
+    if (boxes.length === 0) {
+      return 0;
+    }
+    const runKey = `posygo-storage:${today.toISOString().slice(0, 10)}:${digest(boxes.map((box) => `${box.id}@${box.nextBillingDate!.toISOString()}`))}`;
+    await this.prisma.$transaction(async (tx) => {
+      await this.earnings.storageBilled(
+        tx,
+        schedule,
+        boxes.filter((box) => schedule.monthlyStorage[box.tier] !== null),
+        runKey,
+      );
+      for (const box of boxes) {
+        await tx.storageBox.update({ where: { id: box.id }, data: { nextBillingDate: addDays(box.nextBillingDate!, BILLING_CYCLE_DAYS) } });
+      }
+    });
+    return boxes.length;
   }
 
   private async billVendor({ vendorId, countryCode, currency }: BillableAccount, today: Date): Promise<number> {
     const { schedule } = await this.fees.active(countryCode);
-    const due = { vendorId, removedAt: null, nextBillingDate: { lte: today }, warehouse: { countryCode } };
+    const due = { vendorId, removedAt: null, nextBillingDate: { lte: today }, warehouse: { countryCode }, ...VENDOR_OWNED };
     const hubs = await this.prisma.storageBox.findMany({ where: due, distinct: ["warehouseId"], select: { warehouseId: true } });
     for (const { warehouseId } of hubs) {
       await closeEmptyBoxes(this.prisma, vendorId, warehouseId);

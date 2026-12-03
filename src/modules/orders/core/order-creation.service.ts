@@ -4,7 +4,7 @@ import { Injectable } from "@nestjs/common";
 
 import { Errors } from "../../../common/http/app-exception";
 import { isUniqueViolation, PrismaService } from "../../../database/prisma.service";
-import type { OrderSource, Prisma } from "../../../generated/prisma/client";
+import type { OrderSource, Prisma, StockOwner } from "../../../generated/prisma/client";
 import { AuditService } from "../../../infrastructure/audit/audit.service";
 import { type CountryConfig, type DeliveryPreference, fulfilmentFee, type OrderRecipient, prefixProblems, type Recipient, recipientProblems, type Role, unitsOf } from "../../../shared";
 import { FeeSchedulesService } from "../../finance/fees/fee-schedules.service";
@@ -67,11 +67,26 @@ export class OrderCreationService {
     private readonly notices: OrderPlacedNoticesService,
   ) {}
 
-  async create(vendor: TradingVendor, countryCode: string, actor: OrderActor, source: OrderSource, deliveries: NewDelivery[], requestedWarehouseId?: string): Promise<string[]> {
-    const country = await this.prisma.country.findUniqueOrThrow({ where: { code: countryCode }, select: { name: true, currency: true, config: true } });
+  create(vendor: TradingVendor, countryCode: string, actor: OrderActor, source: OrderSource, deliveries: NewDelivery[], requestedWarehouseId?: string): Promise<string[]> {
+    return this.place(vendor.vendorId, countryCode, actor, source, deliveries, "VENDOR", requestedWarehouseId);
+  }
+
+  createFromPosygoStock(vendorId: string, countryCode: string, source: OrderSource, deliveries: NewDelivery[]): Promise<string[]> {
+    return this.place(vendorId, countryCode, { userId: null, role: null, apiKeyId: null }, source, deliveries, "POSYGO");
+  }
+
+  private async place(vendorId: string, countryCode: string, actor: OrderActor, source: OrderSource, deliveries: NewDelivery[], owner: StockOwner, requestedWarehouseId?: string): Promise<string[]> {
+    const country = await this.prisma.country.findUniqueOrThrow({ where: { code: countryCode }, select: { name: true, currency: true, config: true, commercialModel: true } });
+    if ((country.commercialModel === "WHOLESALE") !== (owner === "POSYGO")) {
+      throw Errors.invalidTransition(
+        owner === "POSYGO"
+          ? `Posygo doesn't hold its own stock in ${country.name}.`
+          : `In ${country.name} Posygo buys your stock and sells it to customers, so orders come through the Posygo checkout.`,
+      );
+    }
     const recipients = this.recipientsIn(countryCode, country.name, (country.config as unknown as CountryConfig).address, deliveries);
-    const products = await this.products(vendor.vendorId, deliveries);
-    const warehouse = await this.warehouse(vendor, countryCode, deliveries, products, requestedWarehouseId);
+    const products = await this.products(vendorId, deliveries);
+    const warehouse = await this.warehouse(vendorId, countryCode, deliveries, products, owner, requestedWarehouseId);
     const active = await this.fees.active(countryCode);
     const { currency } = country;
 
@@ -83,13 +98,14 @@ export class OrderCreationService {
           const recipient = recipients[index]!;
           const id = randomUUID();
           const reference = orderReference(warehouse.countryCode);
-          const feeMinor = fulfilmentFee(active.schedule, unitsOf(delivery.lines));
+          const feeMinor = owner === "POSYGO" ? 0 : fulfilmentFee(active.schedule, unitsOf(delivery.lines));
           const order = await tx.order.create({
             data: {
               id,
               reference,
-              vendorId: vendor.vendorId,
+              vendorId,
               warehouseId: warehouse.id,
+              stockOwner: owner,
               originCountryCode: warehouse.countryCode,
               destinationCountryCode: warehouse.countryCode,
               source,
@@ -126,11 +142,11 @@ export class OrderCreationService {
           });
           await this.allocation.reserve(
             tx,
-            { id, vendorId: vendor.vendorId, warehouseId: warehouse.id },
+            { id, vendorId, warehouseId: warehouse.id, stockOwner: owner },
             order.lines.map((line) => ({ lineId: line.id, productId: line.productId, productName: line.productName, quantity: line.quantity })),
             actor.userId,
           );
-          const posting = await this.charges.chargeFulfilment(tx, { id, reference, vendorId: vendor.vendorId, currency }, feeMinor, actor.userId);
+          const posting = owner === "POSYGO" ? null : await this.charges.chargeFulfilment(tx, { id, reference, vendorId, currency }, feeMinor, actor.userId);
           if (posting) {
             postings.push(posting);
           }
@@ -146,9 +162,9 @@ export class OrderCreationService {
               action: "order.created",
               resourceType: "order",
               resourceId: id,
-              vendorId: vendor.vendorId,
+              vendorId,
               countryCode: warehouse.countryCode,
-              after: { reference, source, apiKeyId: actor.apiKeyId },
+              after: { reference, source, apiKeyId: actor.apiKeyId, stockOwner: owner },
             },
             tx,
           );
@@ -156,7 +172,7 @@ export class OrderCreationService {
         }
         return created;
       },
-      vendor.vendorId,
+      vendorId,
       deliveries,
     );
     for (const posting of postings) {
@@ -201,12 +217,12 @@ export class OrderCreationService {
     return found;
   }
 
-  private async warehouse(vendor: TradingVendor, countryCode: string, deliveries: NewDelivery[], products: Map<string, PreparedProduct>, requestedId?: string) {
+  private async warehouse(vendorId: string, countryCode: string, deliveries: NewDelivery[], products: Map<string, PreparedProduct>, owner: StockOwner, requestedId?: string) {
     const needed = new Map<string, number>();
     for (const line of deliveries.flatMap((delivery) => delivery.lines)) {
       needed.set(line.productId, (needed.get(line.productId) ?? 0) + line.quantity);
     }
-    const choice = await this.chooser.choose(vendor.vendorId, countryCode, needed, requestedId);
+    const choice = await this.chooser.choose(vendorId, countryCode, needed, requestedId, owner);
     if (choice.candidates === 0) {
       throw requestedId ? Errors.validation({ warehouseId: ["Choose a warehouse in this country"] }) : Errors.invalidTransition("There's no warehouse open in this country yet.");
     }

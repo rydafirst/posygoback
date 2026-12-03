@@ -78,6 +78,7 @@ describe("partner applications", () => {
     spaceDescription: "A dry, lockable spare room with shelving for about 40 boxes.",
     heardFrom: "COMMUNITY_GROUP",
     referee: { name: "Pastor Bayo", contact: "bayo@example.com", relationship: "Church leader for six years" },
+    premisesPermission: true,
     consent: true,
   };
 

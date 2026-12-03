@@ -1,13 +1,15 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from "@nestjs/common";
 import type { RawBodyRequest } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { z } from "zod";
 
 import type { AuthPrincipal, RequestMeta } from "../../common/auth/auth-principal";
 import { CurrentPrincipal, Meta, Public, RequirePermission } from "../../common/auth/decorators";
 import { type SellerCountry, SelectedCountry } from "../../common/auth/selected-country";
 import { Errors } from "../../common/http/app-exception";
+import { APP_CONFIG } from "../../config/config.module";
+import type { AppConfig, PaymentAccount } from "../../config/config.schema";
 import { ZodValidationPipe } from "../../common/http/zod-validation.pipe";
 import { THROTTLE } from "../../infrastructure/rate-limit/rate-limit.module";
 import {
@@ -33,6 +35,7 @@ import {
 import { AdjustmentsService } from "./adjustments/adjustments.service";
 import { FeeSchedulesService } from "./fees/fee-schedules.service";
 import { ReconciliationService } from "./jobs/reconciliation.service";
+import { BankTransferEvents } from "./payments/bank-transfer-events";
 import { PaymentAccountsService } from "./payments/payment-accounts.service";
 import { PaymentEventsService } from "./payments/payment-events.service";
 import { PaymentEventNotReady, WebhookSignatureError } from "./payments/payment-processor.port";
@@ -249,20 +252,49 @@ export class PaymentWebhooksController {
   constructor(
     private readonly accounts: PaymentAccountsService,
     private readonly events: PaymentEventsService,
+    private readonly transfers: BankTransferEvents,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Public()
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
   @Post("stripe/:accountKey")
   @HttpCode(HttpStatus.OK)
-  async stripe(@Param("accountKey", countryParam) accountKey: string, @Req() request: RawBodyRequest<Request>, @Headers() headers: Record<string, string>) {
+  stripe(@Param("accountKey", countryParam) accountKey: string, @Req() request: RawBodyRequest<Request>, @Headers() headers: Record<string, string>) {
+    return this.receive("STRIPE", accountKey, request, headers);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 600, ttl: 60_000 } })
+  @Post("flutterwave/:accountKey")
+  @HttpCode(HttpStatus.OK)
+  flutterwave(@Param("accountKey", countryParam) accountKey: string, @Req() request: RawBodyRequest<Request>, @Headers() headers: Record<string, string>) {
+    return this.receive("FLUTTERWAVE", accountKey, request, headers);
+  }
+
+  @Public()
+  @Throttle(THROTTLE.publicRead)
+  @Get("flutterwave/return")
+  flutterwaveReturn(@Query("status") status: string | undefined, @Query("next") next: string | undefined, @Query("back") back: string | undefined, @Res() response: Response) {
+    const target = status === "cancelled" ? back : next;
+    response.redirect(HttpStatus.SEE_OTHER, this.ownPage(target));
+  }
+
+  private async receive(processor: PaymentAccount["processor"], accountKey: string, request: RawBodyRequest<Request>, headers: Record<string, string>) {
     const resolved = this.accounts.find(accountKey);
-    if (!resolved || resolved.account.processor !== "STRIPE" || !request.rawBody) {
+    if (!resolved || resolved.account.processor !== processor || !request.rawBody) {
       throw Errors.notFound();
     }
     try {
       const event = resolved.processor.parseWebhook(request.rawBody, headers);
-      await this.events.handle("STRIPE", accountKey, event);
+      const transferId = resolved.processor.transferId?.(event.payload) ?? null;
+      const payouts = this.accounts.bankPayouts(accountKey);
+      if (transferId && payouts) {
+        await this.transfers.publish({ accountKey, transferId, payouts });
+        return { received: true };
+      }
+      await resolved.processor.confirm?.(event);
+      await this.events.handle(processor, accountKey, event);
       return { received: true };
     } catch (error) {
       if (error instanceof WebhookSignatureError) {
@@ -272,6 +304,16 @@ export class PaymentWebhooksController {
         throw Errors.paymentNotReady();
       }
       throw error;
+    }
+  }
+
+  private ownPage(target: string | undefined): string {
+    const site = new URL(this.config.WEB_PUBLIC_URL);
+    try {
+      const url = new URL(target ?? "", site);
+      return url.origin === site.origin ? url.toString() : site.toString();
+    } catch {
+      return site.toString();
     }
   }
 }

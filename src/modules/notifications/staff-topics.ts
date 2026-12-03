@@ -30,6 +30,9 @@ export const STAFF_TOPICS = {
   support: { label: "Support cases", href: "/admin/support", permission: "support.manage" },
   chat: { label: "Messages from sellers and partners", href: "/admin/chat", permission: "support.manage" },
   taxDeadlines: { label: "Tax deadlines coming up or overdue", href: "/admin/tax", permission: "tax.manage" },
+  wholesalePrices: { label: "Wholesale prices to review", href: "/admin/wholesale", permission: "wholesale.manage" },
+  supplierStatements: { label: "Supplier statements to approve or pay", href: "/admin/wholesale", permission: "finance.approve" },
+  settlementDue: { label: "Wholesale stock nearing its settlement date", href: "/admin/wholesale", permission: "wholesale.manage" },
 } as const satisfies Record<string, StaffTopic>;
 
 export type StaffTopicKey = keyof typeof STAFF_TOPICS;
