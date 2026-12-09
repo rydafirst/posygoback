@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { CommercialModel } from "../country/country.schema";
+
 export const SELLER_REQUIREMENT_KEYS = ["UK_VAT", "LUCID_NUMBER", "EU_RESPONSIBLE_PERSON", "CA_GST_HST", "US_SALES_TAX", "AU_GST", "CUSTOMS_IMPORTER"] as const;
 export type SellerRequirementKey = (typeof SELLER_REQUIREMENT_KEYS)[number];
 
@@ -69,7 +71,10 @@ const COUNTRY_REQUIREMENTS: Readonly<Record<string, readonly SellerRequirementKe
   AU: ["AU_GST"],
 };
 
-export function sellerRequirementsFor(countryCode: string): readonly SellerRequirementKey[] {
+export function sellerRequirementsFor(countryCode: string, model: CommercialModel = "FULFILMENT"): readonly SellerRequirementKey[] {
+  if (model === "WHOLESALE") {
+    return [];
+  }
   const specific = COUNTRY_REQUIREMENTS[countryCode] ?? (EU_MEMBERS.has(countryCode) ? ["EU_RESPONSIBLE_PERSON"] : []);
   return [...specific, "CUSTOMS_IMPORTER"];
 }
@@ -100,9 +105,9 @@ export interface StoredSellerRequirement {
   notRequired: boolean;
 }
 
-export function sellerRequirementsView(countryCode: string, stored: readonly StoredSellerRequirement[]): SellerRequirementsView {
+export function sellerRequirementsView(countryCode: string, stored: readonly StoredSellerRequirement[], model: CommercialModel = "FULFILMENT"): SellerRequirementsView {
   const answers = new Map(stored.map((answer) => [answer.key, answer]));
-  const requirements = sellerRequirementsFor(countryCode).map((key) => {
+  const requirements = sellerRequirementsFor(countryCode, model).map((key) => {
     const answer = answers.get(key);
     const notRequired = answer?.notRequired ?? false;
     const value = answer?.value ?? null;

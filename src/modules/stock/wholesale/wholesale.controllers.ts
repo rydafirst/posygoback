@@ -18,6 +18,8 @@ import {
   productCountryPriceSchema,
   PURCHASE_ORDER_STATUSES,
   type PurchaseOrderActionInput,
+  type StockOfferInput,
+  stockOfferSchema,
   purchaseOrderActionSchema,
   type WholesaleReasonInput,
   wholesaleReasonSchema,
@@ -74,6 +76,18 @@ export class VendorWholesaleController {
     @Meta() meta: RequestMeta,
   ) {
     return this.productPrices.setForVendor(principal, country, productId, input, meta);
+  }
+
+  @RequirePermission("vendor.stock.manage")
+  @Put("prices/:productId/offer")
+  setOffer(
+    @Param("productId", uuid) productId: string,
+    @Body(new ZodValidationPipe(stockOfferSchema)) input: StockOfferInput,
+    @SelectedCountry() country: SellerCountry,
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.productPrices.setOfferForVendor(principal, country, productId, input, meta);
   }
 
   @RequirePermission("vendor.stock.read")

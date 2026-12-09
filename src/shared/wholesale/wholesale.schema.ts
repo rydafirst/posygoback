@@ -5,6 +5,24 @@ import type { RequiredAgreementView } from "../onboarding/account.schema";
 
 const amountMinor = z.number().int().min(1).max(100_000_000);
 
+export const SHIP_READINESS = ["READY_NOW", "WITHIN_A_WEEK", "WITHIN_A_MONTH", "OVER_A_MONTH"] as const;
+export type ShipReadiness = (typeof SHIP_READINESS)[number];
+
+const stockOfferShape = {
+  unitsAvailable: z.number().int("Use whole units").min(0).max(100_000),
+  minimumOrderUnits: z.number().int("Use whole units").min(1).max(100_000).nullable(),
+  shipReadiness: z.enum(SHIP_READINESS, "Choose when you can send it"),
+};
+
+function minimumWithinStock(offer: { unitsAvailable: number; minimumOrderUnits: number | null }): boolean {
+  return offer.minimumOrderUnits === null || offer.unitsAvailable === 0 || offer.minimumOrderUnits <= offer.unitsAvailable;
+}
+
+const MINIMUM_ISSUE = { message: "The minimum order can't be more than the units you have", path: ["minimumOrderUnits"] };
+
+export const stockOfferSchema = z.object(stockOfferShape).refine(minimumWithinStock, MINIMUM_ISSUE);
+export type StockOfferInput = z.infer<typeof stockOfferSchema>;
+
 export const productCountryPriceSchema = z
   .object({
     wholesaleMinor: amountMinor,
@@ -14,8 +32,10 @@ export const productCountryPriceSchema = z
       .string()
       .trim()
       .regex(/^\d{6,10}$/, "Use the 6 to 10 digit commodity code"),
+    ...stockOfferShape,
   })
-  .refine((price) => price.rrpMinor >= price.wholesaleMinor, { message: "The retail price can't be lower than the wholesale price", path: ["rrpMinor"] });
+  .refine((price) => price.rrpMinor >= price.wholesaleMinor, { message: "The retail price can't be lower than the wholesale price", path: ["rrpMinor"] })
+  .refine(minimumWithinStock, MINIMUM_ISSUE);
 export type ProductCountryPriceInput = z.infer<typeof productCountryPriceSchema>;
 
 export const approveProductPriceSchema = z.object({ sellingMinor: amountMinor });
@@ -43,6 +63,10 @@ export interface ProductCountryPriceView {
   status: ProductPriceStatus;
   rejectedReason: string | null;
   updatedAt: string;
+  unitsAvailable: number;
+  minimumOrderUnits: number | null;
+  shipReadiness: ShipReadiness;
+  offerUpdatedAt: string | null;
 }
 
 export const PURCHASE_ORDER_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "RECEIVED", "CANCELLED"] as const;

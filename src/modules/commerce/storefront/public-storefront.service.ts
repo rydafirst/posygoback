@@ -44,9 +44,9 @@ export class PublicStorefrontService {
     if (!store) {
       throw Errors.notFound();
     }
-    const wholesale = market ? await this.wholesale.find(market) : null;
-    if (wholesale) {
-      return this.wholesaleStore(store, wholesale.code);
+    const wholesaleMarket = await this.wholesaleMarketFor(store.vendorId, store.vendor.countryCode, store.status === "LIVE", market);
+    if (wholesaleMarket) {
+      return this.wholesaleStore(store, wholesaleMarket);
     }
     if (store.status !== "LIVE") {
       throw Errors.notFound();
@@ -172,6 +172,20 @@ export class PublicStorefrontService {
         store: { slug: store.slug, displayName: store.displayName, tone: store.tone as StorefrontTone },
       };
     });
+  }
+
+  private async wholesaleMarketFor(vendorId: string, homeCountry: string, live: boolean, market?: string): Promise<string | null> {
+    if (market) {
+      return (await this.wholesale.find(market))?.code ?? null;
+    }
+    if (await this.wholesale.isWholesale(homeCountry)) {
+      return homeCountry;
+    }
+    if (live) {
+      return null;
+    }
+    const approved = await this.prisma.productCountryPrice.findFirst({ where: { vendorId, approvedAt: { not: null } }, select: { countryCode: true }, orderBy: { approvedAt: "desc" } });
+    return approved && (await this.wholesale.isWholesale(approved.countryCode)) ? approved.countryCode : null;
   }
 
   private async brandSiteOrigins(vendorId: string): Promise<string[]> {

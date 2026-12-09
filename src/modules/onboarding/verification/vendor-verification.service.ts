@@ -161,7 +161,7 @@ export class VendorVerificationService {
     if (!country) {
       throw Errors.notFound();
     }
-    return { countryCode: country.code, kyc: country.config.kyc, address: country.config.address };
+    return { countryCode: country.code, commercialModel: country.commercialModel, kyc: country.config.kyc, address: country.config.address };
   }
 
   private async assertOwnFiles(vendorId: string, answers: VerificationAnswers): Promise<void> {

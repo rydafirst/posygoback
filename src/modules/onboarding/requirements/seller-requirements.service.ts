@@ -6,7 +6,7 @@ import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
 import type { Prisma } from "../../../generated/prisma/client";
 import { AuditService } from "../../../infrastructure/audit/audit.service";
-import { SELLER_REQUIREMENTS, type SaveSellerRequirementsInput, type SellerRequirementsView, sellerRequirementsFor, sellerRequirementsView } from "../../../shared";
+import { type CommercialModel, SELLER_REQUIREMENTS, type SaveSellerRequirementsInput, type SellerRequirementsView, sellerRequirementsFor, sellerRequirementsView } from "../../../shared";
 
 type Reader = PrismaService | Prisma.TransactionClient;
 
@@ -22,7 +22,7 @@ export class SellerRequirementsService {
   }
 
   async save(principal: AuthPrincipal, country: SellerCountry, input: SaveSellerRequirementsInput, meta: RequestMeta): Promise<SellerRequirementsView> {
-    const needed = new Set(sellerRequirementsFor(country.countryCode));
+    const needed = new Set(sellerRequirementsFor(country.countryCode, await this.modelOf(this.prisma, country.countryCode)));
     const stray = input.answers.find((answer) => !needed.has(answer.key));
     if (stray) {
       throw Errors.validation({ answers: [`${SELLER_REQUIREMENTS[stray.key].label} isn't needed here`] });
@@ -64,6 +64,11 @@ export class SellerRequirementsService {
 
   private async load(reader: Reader, vendorId: string, countryCode: string): Promise<SellerRequirementsView> {
     const stored = await reader.vendorCountryRequirement.findMany({ where: { vendorId, countryCode }, select: { key: true, value: true, notRequired: true } });
-    return sellerRequirementsView(countryCode, stored);
+    return sellerRequirementsView(countryCode, stored, await this.modelOf(reader, countryCode));
+  }
+
+  private async modelOf(reader: Reader, countryCode: string): Promise<CommercialModel> {
+    const country = await reader.country.findUnique({ where: { code: countryCode }, select: { commercialModel: true } });
+    return country?.commercialModel ?? "FULFILMENT";
   }
 }

@@ -48,6 +48,19 @@ export interface PurchaseOrderFilter {
   countryCode?: string;
 }
 
+function assertWithinOffers(input: CreatePurchaseOrderInput, offers: ReadonlyArray<{ productId: string; unitsAvailable: number; minimumOrderUnits: number | null }>): void {
+  const byProduct = new Map(offers.map((offer) => [offer.productId, offer]));
+  for (const line of input.lines) {
+    const offer = byProduct.get(line.productId);
+    if (offer && line.quantity > offer.unitsAvailable) {
+      throw Errors.validation({ lines: [`The seller has ${offer.unitsAvailable} of one of these products to offer`] });
+    }
+    if (offer?.minimumOrderUnits && line.quantity < offer.minimumOrderUnits) {
+      throw Errors.validation({ lines: [`The seller's minimum order for one of these products is ${offer.minimumOrderUnits}`] });
+    }
+  }
+}
+
 function purchaseOrderReference(countryCode: string): string {
   return `PO-${countryCode}-${randomCode(6)}`;
 }
@@ -162,6 +175,7 @@ export class PurchaseOrdersService {
       throw Errors.validation({ lines: ["Every product needs an approved price for this country"] });
     }
     await this.assertFirstOrderLimits(input, wholesale.settings.firstOrderMaxUnitsPerProduct);
+    assertWithinOffers(input, prices);
     const hub = await this.warehouses.receivingWarehouseFor(wholesale.code, input.warehouseId);
     const cost = new Map(prices.map((price) => [price.productId, price.wholesaleMinor]));
     for (let attempt = 1; ; attempt++) {
@@ -244,6 +258,7 @@ export class PurchaseOrdersService {
       }
       if (input.action === "ACCEPT") {
         await this.agreements.assertAccepted(existing.vendorId, existing.countryCode, tx);
+        await this.commitOfferedStock(tx, id, existing.countryCode);
       }
       if (input.action === "CANCEL" && (await tx.inboundShipment.count({ where: { purchaseOrderId: id, status: { notIn: ["CANCELLED", "DRAFT"] } } })) > 0) {
         throw Errors.invalidTransition("Stock is already on its way for this purchase order. Cancel the shipment first.");
@@ -251,6 +266,19 @@ export class PurchaseOrdersService {
       const updated = await tx.purchaseOrder.update({ where: { id }, data: this.changesFor(principal, input) });
       await this.record(tx, principal, updated, `purchase_order.${input.action.toLowerCase()}`, meta, { from: existing.status, to: updated.status, reason: input.reason });
     });
+  }
+
+  private async commitOfferedStock(tx: Prisma.TransactionClient, purchaseOrderId: string, countryCode: string): Promise<void> {
+    const lines = await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId }, select: { productId: true, quantity: true } });
+    for (const line of lines) {
+      const offer = await tx.productCountryPrice.findUnique({ where: { productId_countryCode: { productId: line.productId, countryCode } }, select: { unitsAvailable: true } });
+      if (offer) {
+        await tx.productCountryPrice.update({
+          where: { productId_countryCode: { productId: line.productId, countryCode } },
+          data: { unitsAvailable: Math.max(0, offer.unitsAvailable - line.quantity) },
+        });
+      }
+    }
   }
 
   private changesFor(principal: AuthPrincipal, input: PurchaseOrderActionInput): Prisma.PurchaseOrderUncheckedUpdateInput {

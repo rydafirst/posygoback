@@ -22,7 +22,10 @@ const ROW_INCLUDE = {
 const DETAIL_INCLUDE = {
   users: { orderBy: { createdAt: "asc" } },
   verification: true,
-  countries: { orderBy: [{ createdAt: "asc" }, { countryCode: "asc" }], include: { requirements: { select: { key: true, value: true, notRequired: true } } } },
+  countries: {
+    orderBy: [{ createdAt: "asc" }, { countryCode: "asc" }],
+    include: { requirements: { select: { key: true, value: true, notRequired: true } }, country: { select: { commercialModel: true } } },
+  },
   wallets: { select: { currency: true, balanceMinor: true } },
   country: { select: { currency: true } },
   _count: { select: { products: true, inboundShipments: true, orders: true } },
@@ -102,7 +105,7 @@ export class VendorDirectoryService {
         decidedAt: vendor.verification?.decidedAt?.toISOString() ?? null,
       },
       countries: [vendor.countryCode, ...vendor.countries.map((entry) => entry.countryCode).filter((code) => code !== vendor.countryCode)],
-      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements)),
+      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements, entry.country.commercialModel)),
       wallet: walletIn(vendor.wallets, vendor.country.currency),
       counts: { products: vendor._count.products, inboundShipments: vendor._count.inboundShipments, orders: vendor._count.orders },
       unitsInStorage: unitsFor(vendor.id),

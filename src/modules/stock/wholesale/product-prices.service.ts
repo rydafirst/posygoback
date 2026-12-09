@@ -6,7 +6,16 @@ import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
 import type { Prisma } from "../../../generated/prisma/client";
 import { AuditService } from "../../../infrastructure/audit/audit.service";
-import { type ApproveProductPriceInput, isBlockedCategory, type ProductCountryPriceInput, type ProductCountryPriceView, type ProductPriceStatus, type WholesaleReasonInput } from "../../../shared";
+import {
+  type ApproveProductPriceInput,
+  isBlockedCategory,
+  type ProductCountryPriceInput,
+  type ProductCountryPriceView,
+  type ProductPriceStatus,
+  type ShipReadiness,
+  type StockOfferInput,
+  type WholesaleReasonInput,
+} from "../../../shared";
 import { StaffAlertsService } from "../../notifications/staff-alerts.service";
 import { vendorIdOf } from "../../onboarding/scope";
 import { ensureBrandPage } from "./brand-page";
@@ -48,7 +57,15 @@ function toView(row: PriceRow): ProductCountryPriceView {
     status: priceStatus(row),
     rejectedReason: row.rejectedReason,
     updatedAt: row.updatedAt.toISOString(),
+    unitsAvailable: row.unitsAvailable,
+    minimumOrderUnits: row.minimumOrderUnits,
+    shipReadiness: row.shipReadiness as ShipReadiness,
+    offerUpdatedAt: row.offerUpdatedAt?.toISOString() ?? null,
   };
+}
+
+function offerColumns(input: StockOfferInput) {
+  return { unitsAvailable: input.unitsAvailable, minimumOrderUnits: input.minimumOrderUnits, shipReadiness: input.shipReadiness, offerUpdatedAt: new Date() };
 }
 
 @Injectable()
@@ -84,6 +101,7 @@ export class ProductPricesService {
       approvedAt: null,
       approvedBy: null,
       rejectedReason: null,
+      ...offerColumns(input),
     };
     const row = await this.prisma.$transaction(async (tx) => {
       await tx.product.update({ where: { id: productId }, data: { category: input.category } });
@@ -97,6 +115,20 @@ export class ProductPricesService {
       return saved;
     });
     await this.staffAlerts.raise("wholesalePrices", { countryCode: wholesale.code, title: "Wholesale price to review", body: `${row.vendor.businessName} sent a price for ${row.product.name}.` });
+    return toView(row);
+  }
+
+  async setOfferForVendor(principal: AuthPrincipal, country: SellerCountry, productId: string, input: StockOfferInput, meta: RequestMeta): Promise<ProductCountryPriceView> {
+    const vendorId = vendorIdOf(principal);
+    const row = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.productCountryPrice.findFirst({ where: { productId, countryCode: country.countryCode, vendorId }, select: { productId: true } });
+      if (!existing) {
+        throw Errors.notFound("Send a wholesale price for this product first.");
+      }
+      const saved = await tx.productCountryPrice.update({ where: { productId_countryCode: { productId, countryCode: country.countryCode } }, data: offerColumns(input), include: PRICE_INCLUDE });
+      await this.record(tx, principal, saved, "wholesale.offer_updated", meta);
+      return saved;
+    });
     return toView(row);
   }
 
@@ -157,7 +189,16 @@ export class ProductPricesService {
         resourceId: row.productId,
         vendorId: row.vendorId,
         countryCode: row.countryCode,
-        after: { wholesaleMinor: row.wholesaleMinor, rrpMinor: row.rrpMinor, sellingMinor: row.sellingMinor, status: priceStatus(row), reason: row.rejectedReason },
+        after: {
+          wholesaleMinor: row.wholesaleMinor,
+          rrpMinor: row.rrpMinor,
+          sellingMinor: row.sellingMinor,
+          status: priceStatus(row),
+          reason: row.rejectedReason,
+          unitsAvailable: row.unitsAvailable,
+          minimumOrderUnits: row.minimumOrderUnits,
+          shipReadiness: row.shipReadiness,
+        },
         meta,
       },
       tx,

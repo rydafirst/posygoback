@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AddressRules, KycRuleset } from "../country/country.schema";
+import type { AddressRules, CommercialModel, KycRuleset } from "../country/country.schema";
 import { isIsoCountryCode } from "../country/iso-countries";
 import type { IdentityCheckView } from "../identity/identity-check.views";
 
@@ -17,6 +17,7 @@ export type DocumentSlot = (typeof DOCUMENT_SLOTS)[number];
 
 export interface VerificationMarket {
   countryCode: string;
+  commercialModel?: CommercialModel;
   kyc: KycRuleset;
   address: AddressRules;
 }
@@ -92,6 +93,9 @@ interface MarketRuleValues {
 function marketRules(market: VerificationMarket) {
   return (value: MarketRuleValues, context: z.RefinementCtx) => {
     const domestic = value.registrationCountryCode === market.countryCode;
+    if (domestic && market.commercialModel === "WHOLESALE") {
+      context.addIssue({ code: "custom", path: ["registrationCountryCode"], message: "We work with brands registered outside this country. Choose the country your business is registered in." });
+    }
     const { companyNumber, taxNumber } = market.kyc;
     if (domestic && companyNumber.required && !value.companyNumber) {
       context.addIssue({ code: "custom", path: ["companyNumber"], message: `Enter your ${companyNumber.label}` });

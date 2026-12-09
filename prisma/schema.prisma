@@ -3464,6 +3464,10 @@ model ProductCountryPrice {
   approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
   approvedBy     String?   @map("approved_by") @db.Uuid
   rejectedReason String?   @map("rejected_reason") @db.VarChar(500)
+  unitsAvailable    Int       @default(0) @map("units_available")
+  minimumOrderUnits Int?      @map("minimum_order_units")
+  shipReadiness     String    @default("READY_NOW") @map("ship_readiness") @db.VarChar(20)
+  offerUpdatedAt    DateTime? @map("offer_updated_at") @db.Timestamptz(6)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
