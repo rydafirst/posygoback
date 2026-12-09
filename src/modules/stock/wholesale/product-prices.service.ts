@@ -9,6 +9,7 @@ import { AuditService } from "../../../infrastructure/audit/audit.service";
 import { type ApproveProductPriceInput, isBlockedCategory, type ProductCountryPriceInput, type ProductCountryPriceView, type ProductPriceStatus, type WholesaleReasonInput } from "../../../shared";
 import { StaffAlertsService } from "../../notifications/staff-alerts.service";
 import { vendorIdOf } from "../../onboarding/scope";
+import { ensureBrandPage } from "./brand-page";
 import { WholesaleCountriesService } from "./wholesale-countries.service";
 
 const PRICE_INCLUDE = { product: { select: { code: true, name: true, category: true } }, vendor: { select: { businessName: true } } } satisfies Prisma.ProductCountryPriceInclude;
@@ -138,6 +139,9 @@ export class ProductPricesService {
         throw Errors.notFound("Price not found.");
       }
       const updated = await tx.productCountryPrice.update({ where: { productId_countryCode: { productId, countryCode } }, data: changes, include: PRICE_INCLUDE });
+      if (updated.approvedAt) {
+        await ensureBrandPage(tx, updated.vendorId);
+      }
       await this.record(tx, principal, updated, action, meta);
       return updated;
     });

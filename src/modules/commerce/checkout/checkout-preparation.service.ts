@@ -47,12 +47,15 @@ export class CheckoutPreparationService {
   ) {}
 
   async prepare(slug: string, input: QuoteInput): Promise<PreparedCheckout> {
-    const store = await this.prisma.storefront.findFirst({ where: { slug, status: "LIVE" }, include: { vendor: { include: { country: true } } } });
+    const store = await this.prisma.storefront.findFirst({ where: { slug, vendor: { status: "ACTIVE" } }, include: { vendor: { include: { country: true } } } });
     if (!store) {
       throw Errors.notFound();
     }
     if (await this.wholesale.isWholesale(input.shipTo.countryCode)) {
       return this.prepareWholesale(store, input);
+    }
+    if (store.status !== "LIVE") {
+      throw Errors.notFound();
     }
     await this.standing.assertVendorCanTrade(store.vendorId).catch((error: unknown) => {
       throw error instanceof AppException ? Errors.notFound() : error;

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 
-import { Errors } from "../../../common/http/app-exception";
+import { AppException, Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
 import type { EmbedStoreView } from "../../../shared";
 import { CountriesRepository } from "../../countries/countries.repository";
@@ -15,11 +15,18 @@ export class EmbedService {
   ) {}
 
   async store(vendorId: string, market: string | undefined): Promise<EmbedStoreView> {
-    const storefront = await this.prisma.storefront.findFirst({ where: { vendorId, status: "LIVE" }, select: { slug: true } });
-    if (!storefront) {
+    const storefront = await this.prisma.storefront.findFirst({ where: { vendorId }, select: { slug: true } });
+    const store = storefront
+      ? await this.published.store(storefront.slug, market).catch((error: unknown) => {
+          if (error instanceof AppException) {
+            return null;
+          }
+          throw error;
+        })
+      : null;
+    if (!store) {
       throw Errors.notFound("Open your Posygo store before using the website button.");
     }
-    const store = await this.published.store(storefront.slug, market);
     const country = await this.countries.findByCode(store.countryCode);
     return {
       storeSlug: store.slug,

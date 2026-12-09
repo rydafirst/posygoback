@@ -38,7 +38,7 @@ export class PublicStorefrontService {
 
   async store(slug: string, market?: string): Promise<PublicStoreView> {
     const store = await this.prisma.storefront.findFirst({
-      where: { slug, status: "LIVE", vendor: { status: "ACTIVE" } },
+      where: { slug, vendor: { status: "ACTIVE" } },
       include: { vendor: { select: { countryCode: true, country: { select: { currency: true, config: true } } } } },
     });
     if (!store) {
@@ -47,6 +47,9 @@ export class PublicStorefrontService {
     const wholesale = market ? await this.wholesale.find(market) : null;
     if (wholesale) {
       return this.wholesaleStore(store, wholesale.code);
+    }
+    if (store.status !== "LIVE") {
+      throw Errors.notFound();
     }
     const config = store.vendor.country.config as unknown as CountryConfig;
     return {
@@ -68,7 +71,7 @@ export class PublicStorefrontService {
 
   async marketplace(countryCode: string, category?: string): Promise<PublicProductView[]> {
     if (await this.wholesale.isWholesale(countryCode)) {
-      const stores = await this.prisma.storefront.findMany({ where: { status: "LIVE", vendor: { status: "ACTIVE" } }, take: 200 });
+      const stores = await this.prisma.storefront.findMany({ where: { vendor: { status: "ACTIVE", productPrices: { some: { countryCode, approvedAt: { not: null } } } } }, take: 200 });
       return (await this.wholesaleProducts(stores, countryCode, category)).slice(0, MARKETPLACE_LIMIT);
     }
     const stores = await this.prisma.storefront.findMany({
@@ -81,7 +84,12 @@ export class PublicStorefrontService {
 
   async imageUrl(productId: string): Promise<string> {
     const product = await this.prisma.product.findFirst({
-      where: { id: productId, status: "ACTIVE", vendor: { storefront: { status: "LIVE" } }, OR: [{ listed: true }, { countryPrices: { some: { approvedAt: { not: null } } } }] },
+      where: {
+        id: productId,
+        status: "ACTIVE",
+        vendor: { storefront: { isNot: null } },
+        OR: [{ listed: true, vendor: { storefront: { status: "LIVE" } } }, { countryPrices: { some: { approvedAt: { not: null } } } }],
+      },
       select: { imageFileId: true },
     });
     if (!product?.imageFileId) {
