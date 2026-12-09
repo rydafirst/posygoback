@@ -11,6 +11,7 @@
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.config.js --runInBand",
     "seed": "ts-node src/database/seed.ts",
+    "stock:write-off": "ts-node src/database/write-off-stock.ts",
     "seed:e2e": "ts-node src/database/seed-e2e.ts",
     "seed:e2e:limits": "ts-node src/database/seed-e2e.ts --limits-only",
     "seed:e2e:buyer-link": "ts-node src/database/seed-e2e.ts --buyer-link",

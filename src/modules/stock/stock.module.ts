@@ -35,9 +35,12 @@ import { SupplierLocalPayoutsService } from "./wholesale/settlement/supplier-loc
 import { SupplierStatementsService } from "./wholesale/settlement/supplier-statements.service";
 import { WholesaleJobs } from "./wholesale/settlement/wholesale.jobs";
 
+import { AdminHeldStockController } from "./inventory/held-stock.controller";
+import { HeldStockService } from "./inventory/held-stock.service";
 @Module({
   imports: [PartnerOperationsModule, FilesModule, OnboardingModule, FinanceModule],
   controllers: [
+    AdminHeldStockController,
     WarehousesController,
     CatalogueController,
     VendorInboundController,
@@ -50,6 +53,7 @@ import { WholesaleJobs } from "./wholesale/settlement/wholesale.jobs";
     AdminSettlementController,
   ],
   providers: [
+    HeldStockService,
     StorageBoxesService,
     WarehouseAccessService,
     WarehousesService,
