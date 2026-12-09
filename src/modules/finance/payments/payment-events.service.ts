@@ -63,6 +63,9 @@ export class PaymentEventsService {
           return routed;
         }
       }
+      if (await this.belongsElsewhere(tx, provider, accountKey, event.paymentId)) {
+        return { outcome: "payment belongs to another account", followUps: [] };
+      }
     }
     switch (event.kind) {
       case "ORDER_PAID":
@@ -214,6 +217,19 @@ export class PaymentEventsService {
     }
     await this.freeze(tx, topUp.walletId, topUp, { reason: "Card payment disputed" });
     return { outcome: "wallet frozen pending dispute", followUps: [() => this.alerts.notifyOwner(topUp.vendorId, FinanceEmails.walletFrozen, "/wallet")] };
+  }
+
+  private async belongsElsewhere(tx: Prisma.TransactionClient, provider: string, accountKey: string, paymentId: string): Promise<boolean> {
+    if (!paymentId) {
+      return false;
+    }
+    const counts = await Promise.all([
+      tx.storefrontOrder.count({ where: { provider, paymentId, countryCode: { not: accountKey } } }),
+      tx.shoppingRequest.count({ where: { provider, paymentId, countryCode: { not: accountKey } } }),
+      tx.vendorActivationPayment.count({ where: { processor: provider, providerPaymentId: paymentId, accountKey: { not: accountKey } } }),
+      tx.topUp.count({ where: { processor: provider, providerPaymentId: paymentId, accountKey: { not: accountKey } } }),
+    ]);
+    return counts.some((count) => count > 0);
   }
 
   private async matchedPayment(tx: Prisma.TransactionClient, provider: string, accountKey: string, paymentId: string): Promise<TopUp> {

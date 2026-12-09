@@ -28,7 +28,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const body = this.toBody(exception);
     body.correlationId = request.correlationId;
 
-    if (body.statusCode >= 500) {
+    if (body.statusCode >= 500 && body.code !== ERROR_CODES.paymentNotReady) {
       this.logger.error({ err: exception, correlationId: request.correlationId }, `Unhandled error on ${request.method} ${request.path}: ${describe(exception)}`);
       void this.support?.captureServerFault({
         method: request.method,
