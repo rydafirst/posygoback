@@ -36,7 +36,7 @@ export function termsOfSaleBody(profile: LegalProfile): string {
 
 ## 4. Delivery
 
-4.1 We deliver to addresses in ${name} only. Your products are already in ${name}, so they are delivered in days, with tracking, and there are no customs charges for you to pay.
+4.1 We deliver to addresses in ${name} only. Your products are already in ${name}, so they are delivered locally, with tracking, and there are no customs charges for you to pay.
 
 4.2 If your delivery is late, contact us. If we have not delivered within 30 days of your order, you may cancel and we will refund you in full.
 

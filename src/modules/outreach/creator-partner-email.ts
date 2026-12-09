@@ -82,7 +82,7 @@ ${row(`Nigerian businesses already sell to customers in ${country}, our people a
 )}
 ${row(`What I built`, "40px 28px 0", LABEL)}
 ${row(`So I built ${PLATFORM_NAME}.`, "6px 28px 0", "font-size:30px;line-height:33px;font-weight:600;letter-spacing:-1px")}
-${row(`Sellers send their stock once, in bulk, to a hub in their customers' country. Orders are packed there and delivered in days, with no duties at the door.`, "10px 28px 0", `font-size:17px;line-height:27px;color:${COLOUR.inkSoft}`)}
+${row(`Sellers send their stock once, in bulk, to a hub in their customers' country. Orders are packed there and delivered locally, with no duties at the door.`, "10px 28px 0", `font-size:17px;line-height:27px;color:${COLOUR.inkSoft}`)}
 ${row(image(inline("deliver.gif"), "A courier walks the parcel to the customer's door: delivered on day 2", 544, 14), "18px 28px 0")}
 ${row("Where you come in", "40px 28px 0", LABEL)}
 ${row("One partnership, and your audience is the advantage.", "6px 28px 0", "font-size:30px;line-height:33px;font-weight:600;letter-spacing:-1px")}

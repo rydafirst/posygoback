@@ -191,7 +191,7 @@ Founder, Posygo Ltd`,
     subject: "More clients for {business}",
     body: `Hi {name},
 
-I'm Tolu, founder of Posygo (posygo.com). We help online sellers, many of them in Nigeria, keep their stock in the country their customers are in, so orders arrive in days instead of weeks.
+I'm Tolu, founder of Posygo (posygo.com). We help online sellers, many of them in Nigeria, keep their stock in the country their customers are in, so orders arrive from close by instead of from across the world.
 
 I'm looking for one fulfilment partner in {city} to receive, store and post orders for our sellers. It's the work {business} already does: count the boxes when they arrive, keep them on the shelf, and pack and post each order through our app.
 
