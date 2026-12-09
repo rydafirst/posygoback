@@ -10,8 +10,8 @@ import { VENDOR_AGREEMENT_TITLE, vendorAgreementBody } from "./vendor-agreement"
 export const STANDARD_AGREEMENT_VERSION = "2026.11";
 export const PARTNER_AGREEMENT_VERSION = "2026.11.1";
 export const PRIVACY_VERSION = "2026.11.1";
-export const SUPPLY_AGREEMENT_VERSION = "2026.12";
-export const TERMS_OF_SALE_VERSION = "2026.12.1";
+export const SUPPLY_AGREEMENT_VERSION = "2026.12.1";
+export const TERMS_OF_SALE_VERSION = "2026.12.2";
 export const WHOLESALE_TERMS_VERSION = "2026.12";
 
 export interface StandardAgreement {

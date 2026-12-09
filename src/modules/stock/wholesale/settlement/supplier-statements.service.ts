@@ -118,7 +118,7 @@ export class SupplierStatementsService {
       }
       const groups = await this.prisma.supplierLedgerEntry.groupBy({
         by: ["vendorId", "currency"],
-        where: { countryCode: code, statementId: null, createdAt: { lt: periodEnd } },
+        where: { countryCode: code, statementId: null, payableAt: { lt: periodEnd } },
         _sum: { amountMinor: true },
       });
       for (const group of groups.filter((candidate) => (candidate._sum.amountMinor ?? 0n) > 0n)) {
@@ -232,7 +232,7 @@ export class SupplierStatementsService {
   private async draft(vendorId: string, countryCode: string, currency: string, periodEnd: Date): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       await lockRow(tx, "vendors", vendorId);
-      const entries = await tx.supplierLedgerEntry.findMany({ where: { vendorId, countryCode, currency, statementId: null, createdAt: { lt: periodEnd } }, select: { id: true, amountMinor: true } });
+      const entries = await tx.supplierLedgerEntry.findMany({ where: { vendorId, countryCode, currency, statementId: null, payableAt: { lt: periodEnd } }, select: { id: true, amountMinor: true } });
       const totalMinor = entries.reduce((total, entry) => total + entry.amountMinor, 0n);
       if (entries.length === 0 || totalMinor <= 0n) {
         return false;

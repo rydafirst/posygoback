@@ -52,6 +52,12 @@ export interface PublicProductView {
   inStock: boolean;
   imageUrl: string | null;
   store: { slug: string; displayName: string; tone: StorefrontTone };
+  returns: ProductReturnTerms | null;
+}
+
+export interface ProductReturnTerms {
+  windowDays: number;
+  hygieneSealed: boolean;
 }
 
 export interface PublicStoreListing {

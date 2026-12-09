@@ -13,6 +13,7 @@ import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service
 import { StaffAlertsService } from "../../notifications/staff-alerts.service";
 import { reviewerCountryScope, vendorIdOf } from "../../onboarding/scope";
 import { randomCode } from "../../stock/inbound/references";
+import { SupplierLedgerService } from "../../stock/wholesale/settlement/supplier-ledger.service";
 import { CommerceEmails } from "../commerce-emails";
 import { StorefrontOrdersService } from "../orders/storefront-orders.service";
 import { StorefrontRefundsService } from "../orders/storefront-refunds.service";
@@ -38,6 +39,7 @@ export class StorefrontReturnsService {
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly staffAlerts: StaffAlertsService,
+    private readonly supplierLedger: SupplierLedgerService,
   ) {}
 
   async request(buyerId: string, orderId: string, reason: string, meta: RequestMeta): Promise<StorefrontOrderView> {
@@ -139,6 +141,7 @@ export class StorefrontReturnsService {
     const entry = await this.prisma.storefrontReturn.findUniqueOrThrow({ where: { id: returnId } });
     const { refundId } = await this.refunds.refund(entry.storefrontOrderId, Number(entry.refundMinor), `return:${entry.id}`, actor, entry.decisionNote ?? "Return accepted");
     await this.prisma.storefrontReturn.updateMany({ where: { id: returnId, status: "APPROVED" }, data: { status: "REFUNDED", providerRefundId: refundId } });
+    await this.supplierLedger.reverseReturned(entry.storefrontOrderId);
   }
 
   private async find(principal: AuthPrincipal, returnId: string) {

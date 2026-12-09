@@ -38,7 +38,7 @@ export function supplyAgreementBody(profile: LegalProfile, terms: SupplyTerms): 
 
 4.1 The price of each unit is the wholesale price in the accepted purchase order, in ${currency} unless the purchase order states otherwise.
 
-4.2 We pay for each unit in the calendar month after it is sold. Payments are made on or around day ${payoutDayOfMonth} of each month, with a statement showing units sold, returns and any deductions.
+4.2 We pay for each unit once the customer's return period for it has ended. Payments are made on or around day ${payoutDayOfMonth} of each month for units whose return period ended in the month before, with a statement showing units sold, returns and any deductions.
 
 4.3 By the end of ${settlementDays} days after a delivery is received, we will either pay for every unit from that delivery that is still unsold, or return those units to you at our cost. We choose which.
 
@@ -50,7 +50,9 @@ export function supplyAgreementBody(profile: LegalProfile, terms: SupplyTerms): 
 
 5.1 If a customer returns a unit in resaleable condition, we put it back into our stock and reverse the payment due for it.
 
-5.2 If a unit is faulty, unsafe or not as described, you will refund what we paid for it, or we will deduct that amount from the next payment. You will also cover reasonable costs we incur because of the fault, including a product recall.
+5.2 For each product you choose the return period our customers get: at least the period the law gives them, or longer. You must tell us if a product is sealed for health or hygiene reasons, so that we can refuse returns of opened units.
+
+5.3 If a unit is faulty, unsafe or not as described, you will refund what we paid for it, or we will deduct that amount from the next payment. You will also cover reasonable costs we incur because of the fault, including a product recall.
 
 ## 6. Your promises about the goods
 

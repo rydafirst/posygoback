@@ -12,6 +12,7 @@ import {
   type ProductCountryPriceInput,
   type ProductCountryPriceView,
   type ProductPriceStatus,
+  type ReturnWindowDays,
   type ShipReadiness,
   type StockOfferInput,
   type WholesaleReasonInput,
@@ -60,12 +61,21 @@ function toView(row: PriceRow): ProductCountryPriceView {
     unitsAvailable: row.unitsAvailable,
     minimumOrderUnits: row.minimumOrderUnits,
     shipReadiness: row.shipReadiness as ShipReadiness,
+    returnWindowDays: row.returnWindowDays as ReturnWindowDays,
+    hygieneSealed: row.hygieneSealed,
     offerUpdatedAt: row.offerUpdatedAt?.toISOString() ?? null,
   };
 }
 
 function offerColumns(input: StockOfferInput) {
-  return { unitsAvailable: input.unitsAvailable, minimumOrderUnits: input.minimumOrderUnits, shipReadiness: input.shipReadiness, offerUpdatedAt: new Date() };
+  return {
+    unitsAvailable: input.unitsAvailable,
+    minimumOrderUnits: input.minimumOrderUnits,
+    shipReadiness: input.shipReadiness,
+    returnWindowDays: input.returnWindowDays,
+    hygieneSealed: input.hygieneSealed,
+    offerUpdatedAt: new Date(),
+  };
 }
 
 @Injectable()
@@ -198,6 +208,8 @@ export class ProductPricesService {
           unitsAvailable: row.unitsAvailable,
           minimumOrderUnits: row.minimumOrderUnits,
           shipReadiness: row.shipReadiness,
+          returnWindowDays: row.returnWindowDays,
+          hygieneSealed: row.hygieneSealed,
         },
         meta,
       },

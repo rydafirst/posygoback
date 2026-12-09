@@ -3468,6 +3468,8 @@ model ProductCountryPrice {
   minimumOrderUnits Int?      @map("minimum_order_units")
   shipReadiness     String    @default("READY_NOW") @map("ship_readiness") @db.VarChar(20)
   offerUpdatedAt    DateTime? @map("offer_updated_at") @db.Timestamptz(6)
+  returnWindowDays  Int       @default(14) @map("return_window_days")
+  hygieneSealed     Boolean   @default(false) @map("hygiene_sealed")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -3543,6 +3545,7 @@ model SupplierLedgerEntry {
   idempotencyKey    String            @unique(map: "supplier_ledger_entries_idempotency_unique") @map("idempotency_key") @db.VarChar(120)
   note              String?           @db.VarChar(500)
   createdBy         String?           @map("created_by") @db.Uuid
+  payableAt         DateTime          @default(now()) @map("payable_at") @db.Timestamptz(6)
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
   vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_vendor_fk")
@@ -3551,7 +3554,7 @@ model SupplierLedgerEntry {
   statement       SupplierStatement? @relation(fields: [statementId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_statement_fk")
   creator         User?              @relation("SupplierEntryCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "supplier_ledger_entries_creator_fk")
 
-  @@index([vendorId, countryCode, statementId], map: "supplier_ledger_entries_open_idx")
+  @@index([vendorId, countryCode, statementId, payableAt], map: "supplier_ledger_entries_open_idx")
   @@map("supplier_ledger_entries")
 }
 

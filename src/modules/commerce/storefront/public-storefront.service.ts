@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 
 import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
-import { type CountryConfig, type PublicProductView, type PublicStoreListing, type PublicStoreView, type StorefrontTone } from "../../../shared";
+import { type CountryConfig, MINIMUM_RETURN_WINDOW_DAYS, type PublicProductView, type PublicStoreListing, type PublicStoreView, type StorefrontTone } from "../../../shared";
 import { CountriesRepository } from "../../countries/countries.repository";
 import { FilesService } from "../../files/files.service";
 import { WholesaleCountriesService } from "../../stock/wholesale/wholesale-countries.service";
@@ -12,7 +12,11 @@ import { SHIPPING_WAREHOUSE } from "./shipping-warehouse";
 
 const MARKETPLACE_LIMIT = 120;
 const LISTING_LIMIT = 5000;
-const WHOLESALE_RETURN_DAYS = 14;
+
+function shortestReturnWindow(products: readonly PublicProductView[]): number {
+  const windows = products.map((product) => product.returns?.windowDays ?? MINIMUM_RETURN_WINDOW_DAYS);
+  return windows.length > 0 ? Math.min(...windows) : MINIMUM_RETURN_WINDOW_DAYS;
+}
 
 type StoreRow = { vendorId: string; slug: string; displayName: string; tone: string; vendor: { countryCode: string; country: { currency: string } } };
 
@@ -127,6 +131,7 @@ export class PublicStorefrontService {
         inStock: inStock.has(product.id),
         imageUrl: product.imageFileId ? `/v1/public/products/${product.id}/image` : null,
         store: { slug: store.slug, displayName: store.displayName, tone: store.tone as StorefrontTone },
+        returns: null,
       };
     });
   }
@@ -136,6 +141,7 @@ export class PublicStorefrontService {
     if (!country) {
       throw Errors.notFound();
     }
+    const products = await this.wholesaleProducts([store], countryCode);
     return {
       slug: store.slug,
       displayName: store.displayName,
@@ -145,9 +151,9 @@ export class PublicStorefrontService {
       countryCode,
       pricesIncludeTax: country.config.tax.pricesIncludeTax,
       returnsAllowed: true,
-      returnWindowDays: Math.max(store.returnWindowDays, WHOLESALE_RETURN_DAYS),
+      returnWindowDays: shortestReturnWindow(products),
       destinations: await this.countries.domesticDestinations(countryCode),
-      products: await this.wholesaleProducts([store], countryCode),
+      products,
       seller: sellerView("POSYGO", store.displayName),
       brandSiteOrigins: await this.brandSiteOrigins(store.vendorId),
     };
@@ -170,6 +176,7 @@ export class PublicStorefrontService {
         inStock: offer.available > 0,
         imageUrl: offer.product.imageFileId ? `/v1/public/products/${offer.product.id}/image` : null,
         store: { slug: store.slug, displayName: store.displayName, tone: store.tone as StorefrontTone },
+        returns: offer.returns,
       };
     });
   }

@@ -2,12 +2,14 @@ import { Injectable } from "@nestjs/common";
 
 import { PrismaService } from "../../../database/prisma.service";
 import type { Prisma, Product } from "../../../generated/prisma/client";
+import type { ProductReturnTerms } from "../../../shared";
 import { SHIPPING_WAREHOUSE } from "../storefront/shipping-warehouse";
 
 export interface WholesaleOffer {
   product: Product;
   sellingMinor: number;
   available: number;
+  returns: ProductReturnTerms;
 }
 
 @Injectable()
@@ -37,6 +39,11 @@ export class WholesaleOffersService {
       _sum: { quantityAvailable: true },
     });
     const available = new Map(stock.map((row) => [row.productId, row._sum.quantityAvailable ?? 0]));
-    return prices.map((price) => ({ product: price.product, sellingMinor: price.sellingMinor!, available: available.get(price.productId) ?? 0 }));
+    return prices.map((price) => ({
+      product: price.product,
+      sellingMinor: price.sellingMinor!,
+      available: available.get(price.productId) ?? 0,
+      returns: { windowDays: price.returnWindowDays, hygieneSealed: price.hygieneSealed },
+    }));
   }
 }

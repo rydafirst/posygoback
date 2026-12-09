@@ -8,10 +8,16 @@ const amountMinor = z.number().int().min(1).max(100_000_000);
 export const SHIP_READINESS = ["READY_NOW", "WITHIN_A_WEEK", "WITHIN_A_MONTH", "OVER_A_MONTH"] as const;
 export type ShipReadiness = (typeof SHIP_READINESS)[number];
 
+export const RETURN_WINDOW_DAYS = [14, 30, 60] as const;
+export type ReturnWindowDays = (typeof RETURN_WINDOW_DAYS)[number];
+export const MINIMUM_RETURN_WINDOW_DAYS: ReturnWindowDays = 14;
+
 const stockOfferShape = {
   unitsAvailable: z.number().int("Use whole units").min(0).max(100_000),
   minimumOrderUnits: z.number().int("Use whole units").min(1).max(100_000).nullable(),
   shipReadiness: z.enum(SHIP_READINESS, "Choose when you can send it"),
+  returnWindowDays: z.literal(RETURN_WINDOW_DAYS, "Choose how long shoppers have to return it"),
+  hygieneSealed: z.boolean(),
 };
 
 function minimumWithinStock(offer: { unitsAvailable: number; minimumOrderUnits: number | null }): boolean {
@@ -66,6 +72,8 @@ export interface ProductCountryPriceView {
   unitsAvailable: number;
   minimumOrderUnits: number | null;
   shipReadiness: ShipReadiness;
+  returnWindowDays: ReturnWindowDays;
+  hygieneSealed: boolean;
   offerUpdatedAt: string | null;
 }
 

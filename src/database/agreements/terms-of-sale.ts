@@ -44,7 +44,7 @@ export function termsOfSaleBody(profile: LegalProfile): string {
 
 ## 5. Changing your mind
 
-5.1 You can cancel your order for any reason within ${CANCELLATION_DAYS} days of the day you receive it. Tell us from your order page or by emailing ${CONTACT.email}. You don't need to give a reason.
+5.1 You can cancel your order for any reason within ${CANCELLATION_DAYS} days of the day you receive it. Tell us from your order page or by emailing ${CONTACT.email}. You don't need to give a reason. Some products give you longer, and the product page shows how long.
 
 5.2 Send the products back within ${CANCELLATION_DAYS} days of telling us. We will tell you where to send them. Unless the product is faulty or not as described, you pay the cost of sending it back.
 

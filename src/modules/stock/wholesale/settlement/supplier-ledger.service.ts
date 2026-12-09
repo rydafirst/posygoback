@@ -24,7 +24,7 @@ export class SupplierLedgerService {
   async recordShipped(storefrontOrderId: string): Promise<number> {
     const order = await this.prisma.storefrontOrder.findUnique({
       where: { id: storefrontOrderId },
-      select: { id: true, vendorId: true, countryCode: true, sellerOfRecord: true, fulfilmentOrderId: true },
+      select: { id: true, vendorId: true, countryCode: true, sellerOfRecord: true, fulfilmentOrderId: true, returnsUntil: true },
     });
     if (!order || order.sellerOfRecord !== "POSYGO" || !order.fulfilmentOrderId) {
       return 0;
@@ -33,6 +33,7 @@ export class SupplierLedgerService {
       where: { orderId: order.fulfilmentOrderId, releasedAt: null, lot: { owner: "POSYGO" } },
       select: { id: true, quantity: true, lot: { select: { id: true, productId: true } } },
     });
+    const payableAt = order.returnsUntil ?? new Date();
     let recorded = 0;
     for (const allocation of allocations) {
       const cost = await lotCost(this.prisma, allocation.lot.id);
@@ -53,6 +54,7 @@ export class SupplierLedgerService {
             stockLotId: allocation.lot.id,
             storefrontOrderId: order.id,
             idempotencyKey: `sold:${allocation.id}`,
+            payableAt,
           },
         ],
         skipDuplicates: true,
@@ -60,6 +62,28 @@ export class SupplierLedgerService {
       recorded += created.count;
     }
     return recorded;
+  }
+
+  async reverseReturned(storefrontOrderId: string): Promise<number> {
+    const sold = await this.prisma.supplierLedgerEntry.findMany({ where: { storefrontOrderId, type: "UNIT_SOLD" } });
+    const now = new Date();
+    const created = await this.prisma.supplierLedgerEntry.createMany({
+      data: sold.map((entry) => ({
+        vendorId: entry.vendorId,
+        countryCode: entry.countryCode,
+        currency: entry.currency,
+        type: "RETURN_REVERSAL" as const,
+        amountMinor: -entry.amountMinor,
+        quantity: entry.quantity,
+        productId: entry.productId,
+        stockLotId: entry.stockLotId,
+        storefrontOrderId,
+        idempotencyKey: `returned:${entry.id}`,
+        payableAt: entry.statementId ? now : entry.payableAt,
+      })),
+      skipDuplicates: true,
+    });
+    return created.count;
   }
 
   async buyOut(
