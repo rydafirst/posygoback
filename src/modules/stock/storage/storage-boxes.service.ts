@@ -110,11 +110,14 @@ export class StorageBoxesService {
         _sum: { acceptedQuantity: true, damagedQuantity: true },
       });
       const unitsAtArrival = (arrived._sum.acceptedQuantity ?? 0) + (arrived._sum.damagedQuantity ?? 0);
+      const posygoOwned = boxes.filter((box) => box.inbound.purchaseOrderId !== null);
+      const sellerOwned = boxes.filter((box) => box.inbound.purchaseOrderId === null);
       vendors.push({
         vendorId,
         businessName: boxes[0]!.vendor.businessName,
         boxes: groups(boxes, schedule.monthlyStorage),
-        monthlyMinor: monthlyCost(countsOf(boxes), schedule.monthlyStorage),
+        monthlyMinor: monthlyCost(countsOf(sellerOwned), schedule.monthlyStorage),
+        posygoMonthlyMinor: monthlyCost(countsOf(posygoOwned), schedule.monthlyStorage),
         unitsStored: units,
         unitsAtArrival,
         worthRepacking: boxes.length > 1 && units <= unitsAtArrival * REPACK_HINT_SHARE,
@@ -263,7 +266,7 @@ export class StorageBoxesService {
   private openBoxes(where: Prisma.StorageBoxWhereInput) {
     return this.prisma.storageBox.findMany({
       where: { ...where, removedAt: null },
-      include: { warehouse: { select: { name: true } }, vendor: { select: { businessName: true } } },
+      include: { warehouse: { select: { name: true } }, vendor: { select: { businessName: true } }, inbound: { select: { purchaseOrderId: true } } },
       orderBy: { receivedAt: "asc" },
     });
   }

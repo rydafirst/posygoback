@@ -58,6 +58,7 @@ export interface RepackCandidateView {
   businessName: string;
   boxes: BoxGroupView[];
   monthlyMinor: number;
+  posygoMonthlyMinor: number;
   unitsStored: number;
   unitsAtArrival: number;
   worthRepacking: boolean;
