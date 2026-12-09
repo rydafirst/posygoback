@@ -149,7 +149,7 @@ I'm Tolu, a Nigerian founder based in the UK. I came across {business} and love 
 
 Nigerian businesses already sell to customers in {country}, our people abroad. But every order travels alone from Lagos. The customer waits two weeks and often pays import duties at her own door. Many never order again.
 
-So I built Posygo. Sellers send their stock once, in bulk, to a hub in their customers' country. Orders are packed there and delivered in days, with no duties at the door.
+So I built Posygo. Sellers send their stock once, in bulk, to a hub in their customers' country. Orders are packed there and delivered locally, with no duties at the door.
 
 Here's how we can make money together:
 1. Be the Posygo hub in {country}. Store sellers' stock at home and pack their orders with our app. You keep 70% of the storage, receiving and packing fees, and the first partner in each country gets an extra 5%. No deposit and no cost to join.
@@ -177,7 +177,7 @@ Today, every order travels alone from Lagos. Your customer waits one to two week
 With Posygo:
 1. You send your stock once, in bulk, to our hub in your customers' country, like the UK.
 2. When a customer orders, our hub picks, checks and packs it the same day.
-3. Your customer gets it in days, with no duties at the door.
+3. Your customer gets it from close by, with no duties at the door.
 
 Can I show you how it would work for {business}? Send me a message on WhatsApp and I'll walk you through it: https://wa.me/447350162342. Or simply reply to this email.
 
