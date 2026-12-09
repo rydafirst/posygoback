@@ -75,11 +75,7 @@ export function sellerRequirementsFor(countryCode: string): readonly SellerRequi
 }
 
 export const sellerRequirementAnswerSchema = z
-  .object({
-    key: z.enum(SELLER_REQUIREMENT_KEYS),
-    value: z.string().trim().max(200).optional(),
-    notRequired: z.boolean().default(false),
-  })
+  .object({ key: z.enum(SELLER_REQUIREMENT_KEYS), value: z.string().trim().max(200).optional(), notRequired: z.boolean().default(false) })
   .refine((answer) => answer.notRequired || (answer.value?.length ?? 0) >= 2, { message: "Fill this in", path: ["value"] })
   .refine((answer) => !answer.notRequired || SELLER_REQUIREMENTS[answer.key].notRequiredLabel !== undefined, { message: "This one is always needed", path: ["notRequired"] });
 

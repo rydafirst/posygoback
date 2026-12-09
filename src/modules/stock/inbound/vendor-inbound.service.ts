@@ -80,7 +80,7 @@ export class VendorInboundService {
       vendor.vendorId,
       input.lines.map((line) => line.productId),
     );
-    const purchaseOrderId = await this.wholesale.purchaseOrderFor(this.prisma, vendor.vendorId, country.countryCode, input, null);
+    const purchaseOrderId = await this.wholesale.purchaseOrderFor(this.prisma, vendor.vendorId, country.countryCode, input, null, warehouse.id);
     for (let attempt = 1; ; attempt++) {
       try {
         const inboundId = await this.prisma.$transaction(async (tx) => {
@@ -124,7 +124,7 @@ export class VendorInboundService {
         vendor.vendorId,
         input.lines.map((line) => line.productId),
       );
-      const purchaseOrderId = await this.wholesale.purchaseOrderFor(tx, vendor.vendorId, existing.countryCode, input, existing.id);
+      const purchaseOrderId = await this.wholesale.purchaseOrderFor(tx, vendor.vendorId, existing.countryCode, input, existing.id, warehouse.id);
       await tx.inboundLine.deleteMany({ where: { inboundId: existing.id } });
       await tx.inboundShipment.update({ where: { id: existing.id }, data: { ...inboundColumns(input), purchaseOrderId, warehouseId: warehouse.id, lines: { create: inboundLineRows(input) } } });
       await this.record(tx, principal, existing, "inbound.updated", meta);

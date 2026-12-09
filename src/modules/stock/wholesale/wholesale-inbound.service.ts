@@ -16,7 +16,7 @@ export interface WholesaleLotTerms {
 export class WholesaleInboundService {
   constructor(private readonly countries: WholesaleCountriesService) {}
 
-  async purchaseOrderFor(client: DatabaseClient, vendorId: string, countryCode: string, input: InboundInput, excludeInboundId: string | null): Promise<string | null> {
+  async purchaseOrderFor(client: DatabaseClient, vendorId: string, countryCode: string, input: InboundInput, excludeInboundId: string | null, warehouseId: string): Promise<string | null> {
     const wholesale = await this.countries.isWholesale(countryCode, client);
     if (!wholesale) {
       if (input.purchaseOrderId) {
@@ -27,9 +27,15 @@ export class WholesaleInboundService {
     if (!input.purchaseOrderId) {
       throw Errors.validation({ purchaseOrderId: ["Choose the purchase order this shipment is for"] });
     }
-    const order = await client.purchaseOrder.findFirst({ where: { id: input.purchaseOrderId, vendorId, countryCode, status: "ACCEPTED" }, include: { lines: true } });
+    const order = await client.purchaseOrder.findFirst({
+      where: { id: input.purchaseOrderId, vendorId, countryCode, status: "ACCEPTED" },
+      include: { lines: true, warehouse: { select: { name: true } } },
+    });
     if (!order) {
       throw Errors.validation({ purchaseOrderId: ["Choose an accepted purchase order for this country"] });
+    }
+    if (order.warehouseId && order.warehouseId !== warehouseId) {
+      throw Errors.validation({ warehouseId: [`Send this stock to ${order.warehouse?.name ?? "the hub"}, the hub on the purchase order`] });
     }
     const declaredElsewhere = await client.inboundLine.groupBy({
       by: ["productId"],

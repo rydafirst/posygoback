@@ -65,6 +65,7 @@ const purchaseOrderLineSchema = z.object({ productId: z.string().uuid(), quantit
 export const createPurchaseOrderSchema = z.object({
   vendorId: z.string().uuid(),
   countryCode: isoCountryCode,
+  warehouseId: z.string().uuid().optional(),
   note: z.string().trim().max(1000).optional(),
   lines: z
     .array(purchaseOrderLineSchema)
@@ -101,7 +102,16 @@ export interface PurchaseOrderSummaryView {
   sentAt: string | null;
 }
 
+export interface PurchaseOrderHubView {
+  warehouseId: string;
+  name: string;
+  addressLines: string[];
+  city: string;
+  postalCode: string;
+}
+
 export interface PurchaseOrderDetailView extends PurchaseOrderSummaryView {
+  deliverTo: PurchaseOrderHubView | null;
   note: string | null;
   statusReason: string | null;
   respondedAt: string | null;

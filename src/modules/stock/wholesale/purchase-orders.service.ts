@@ -23,6 +23,7 @@ import { vendorIdOf } from "../../onboarding/scope";
 import { randomCode } from "../inbound/references";
 import { uniqueViolationModel } from "../scope";
 import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service";
+import { WarehouseAccessService } from "../warehouses/warehouse-access.service";
 import { SupplyAgreementService } from "./supply-agreement.service";
 import { WholesaleEmails } from "./wholesale-emails";
 import { WholesaleCountriesService } from "./wholesale-countries.service";
@@ -32,6 +33,7 @@ const RECEIVED_INBOUND_STATUSES = ["RECEIVED", "DISCREPANCY"] as const;
 
 const DETAIL_INCLUDE = {
   vendor: { select: { businessName: true } },
+  warehouse: { select: { id: true, name: true, addressLines: true, city: true, postalCode: true } },
   lines: { include: { product: { select: { code: true, name: true } } }, orderBy: { product: { name: "asc" } } },
   inbounds: { select: { id: true, status: true, lines: { select: { productId: true, acceptedQuantity: true, damagedQuantity: true } } } },
 } satisfies Prisma.PurchaseOrderInclude;
@@ -76,10 +78,17 @@ function receivedByProduct(row: DetailRow): Map<string, number> {
   return received;
 }
 
+function addressLinesOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : [];
+}
+
 function toDetail(row: DetailRow, actions: readonly PurchaseOrderAction[]): PurchaseOrderDetailView {
   const received = receivedByProduct(row);
   return {
     ...toSummary(row),
+    deliverTo: row.warehouse
+      ? { warehouseId: row.warehouse.id, name: row.warehouse.name, addressLines: addressLinesOf(row.warehouse.addressLines), city: row.warehouse.city, postalCode: row.warehouse.postalCode }
+      : null,
     note: row.note,
     statusReason: row.statusReason,
     respondedAt: row.respondedAt?.toISOString() ?? null,
@@ -107,6 +116,7 @@ export class PurchaseOrdersService {
     private readonly agreements: SupplyAgreementService,
     private readonly audit: AuditService,
     private readonly owners: WalletAlertsService,
+    private readonly warehouses: WarehouseAccessService,
   ) {}
 
   async listForAdmin(filter: PurchaseOrderFilter): Promise<PurchaseOrderSummaryView[]> {
@@ -152,6 +162,7 @@ export class PurchaseOrdersService {
       throw Errors.validation({ lines: ["Every product needs an approved price for this country"] });
     }
     await this.assertFirstOrderLimits(input, wholesale.settings.firstOrderMaxUnitsPerProduct);
+    const hub = await this.warehouses.receivingWarehouseFor(wholesale.code, input.warehouseId);
     const cost = new Map(prices.map((price) => [price.productId, price.wholesaleMinor]));
     for (let attempt = 1; ; attempt++) {
       try {
@@ -162,6 +173,7 @@ export class PurchaseOrdersService {
               vendorId: input.vendorId,
               countryCode: wholesale.code,
               currency: wholesale.currency,
+              warehouseId: hub.id,
               note: input.note ?? null,
               createdBy: principal.userId,
               lines: { create: input.lines.map((line) => ({ productId: line.productId, quantity: line.quantity, unitCostMinor: cost.get(line.productId)! })) },
