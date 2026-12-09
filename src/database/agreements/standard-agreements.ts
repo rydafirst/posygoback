@@ -12,6 +12,7 @@ export const PARTNER_AGREEMENT_VERSION = "2026.11.1";
 export const PRIVACY_VERSION = "2026.11.1";
 export const SUPPLY_AGREEMENT_VERSION = "2026.12";
 export const TERMS_OF_SALE_VERSION = "2026.12";
+export const WHOLESALE_TERMS_VERSION = "2026.12";
 
 export interface StandardAgreement {
   countryCode: string;
@@ -42,5 +43,6 @@ export function programmeAgreementsFor(countryCode: string, settings: WholesaleS
   return [
     { countryCode, kind: "SUPPLY_AGREEMENT", version: SUPPLY_AGREEMENT_VERSION, title: SUPPLY_AGREEMENT_TITLE, body: supplyAgreementBody(profile, settings) },
     { countryCode, kind: "TERMS_OF_SALE", version: TERMS_OF_SALE_VERSION, title: TERMS_OF_SALE_TITLE, body: termsOfSaleBody(profile) },
+    { countryCode, kind: "TERMS", version: WHOLESALE_TERMS_VERSION, title: TERMS_TITLE, body: termsOfServiceBody(profile, "WHOLESALE") },
   ];
 }

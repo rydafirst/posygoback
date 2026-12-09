@@ -1,4 +1,5 @@
 import { COMPANY_DETAILS } from "../../common/brand/brand";
+import type { CommercialModel } from "../../shared";
 import { LegalProfile } from "./legal-profiles";
 
 export const TERMS_TITLE = "Terms of Service";
@@ -10,15 +11,45 @@ function consumerRightsWording(profile: LegalProfile): string {
   return `the consumer protection laws that apply to you, including, in ${profile.name}, ${profile.consumer}`;
 }
 
-export function termsOfServiceBody(profile: LegalProfile): string {
+interface ModelWording {
+  howItWorks: string;
+  agreementDefinition: string;
+  consumers: string;
+  sellerAgreement: string;
+  sellerFees: string;
+}
+
+function modelWording(name: string, model: CommercialModel): ModelWording {
+  const fulfilment: ModelWording = {
+    howItWorks:
+      "Posygo stores a seller's stock in each country the seller chooses to sell in, and picks, packs and delivers each order inside that country. We do not ship goods from one country to another.",
+    agreementDefinition: "the Fulfilment Services Agreement or the Fulfilment Partner Agreement, whichever you have signed with us",
+    consumers: "We do not sell goods or services to consumers.",
+    sellerAgreement: "",
+    sellerFees: "",
+  };
+  if (model === "FULFILMENT") {
+    return fulfilment;
+  }
+  return {
+    howItWorks: `In ${name}, we buy goods from Sellers under the Wholesale Supply Agreement, store them, and sell and deliver them to customers in ${name} ourselves, under our Terms of Sale. In other countries we store a Seller's stock and pick, pack and deliver each of its orders inside that country. We do not ship goods from one country to another.`,
+    agreementDefinition: "the Fulfilment Services Agreement, the Wholesale Supply Agreement or the Fulfilment Partner Agreement, whichever you have signed with us",
+    consumers: `Apart from goods we sell to customers in ${name} under our Terms of Sale, we do not sell goods or services to consumers.`,
+    sellerAgreement: ` To supply goods for us to sell in ${name}, you sign the Wholesale Supply Agreement instead. The Fulfilment Services Agreement does not apply to those goods.`,
+    sellerFees: ` Sellers supplying goods for us to sell in ${name} pay no fees for those goods, and we pay them as set out in the Wholesale Supply Agreement.`,
+  };
+}
+
+export function termsOfServiceBody(profile: LegalProfile, model: CommercialModel = "FULFILMENT"): string {
   const { name, governingLaw, courts } = profile;
   const consumerRights = consumerRightsWording(profile);
+  const wording = modelWording(name, model);
 
   return `## 1. About these terms
 
 1.1 These Terms of Service are between ${COMPANY_DETAILS} ("Posygo", "we", "us" or "our") and you, the person or business that uses our website, seller dashboard, partner app, API or any of our other tools (together, the "Platform"). If you use the Platform for a business, you confirm that you have authority to accept these terms for it, and "you" then means that business.
 
-1.2 Posygo stores a seller's stock in each country the seller chooses to sell in, and picks, packs and delivers each order inside that country. We do not ship goods from one country to another.
+1.2 ${wording.howItWorks}
 
 1.3 You accept these terms when you create an account, confirm that you accept them, or use the Platform. If you do not agree to them, please do not use the Platform.
 
@@ -30,7 +61,7 @@ export function termsOfServiceBody(profile: LegalProfile): string {
 
 2.1 In these terms, the following words have these meanings:
 - **Account** means a seller account, a fulfilment partner account or a team member login on the Platform.
-- **Agreement** means the Fulfilment Services Agreement or the Fulfilment Partner Agreement, whichever you have signed with us.
+- **Agreement** means ${wording.agreementDefinition}.
 - **API Key** means a key we issue to a Seller so that its own systems can connect to our API.
 - **Fee Schedule** means the published schedule of fees for each Storage Country referred to in the Fulfilment Services Agreement.
 - **Fulfilment Partner** means an independent individual or business that stores and handles stock on our behalf under the Fulfilment Partner Agreement.
@@ -48,7 +79,7 @@ export function termsOfServiceBody(profile: LegalProfile): string {
 
 ## 3. Who can use Posygo
 
-3.1 Posygo is a service for businesses. Seller Accounts are for businesses acting in the course of their trade. Fulfilment Partner Accounts are for individuals and businesses who provide services to us independently. We do not sell goods or services to consumers.
+3.1 Posygo is a service for businesses. Seller Accounts are for businesses acting in the course of their trade. Fulfilment Partner Accounts are for individuals and businesses who provide services to us independently. ${wording.consumers}
 
 3.2 You must be at least 18 years old to create or use an Account, to apply to become a Fulfilment Partner, or to accept these terms for a business.
 
@@ -72,7 +103,7 @@ export function termsOfServiceBody(profile: LegalProfile): string {
 
 ## 5. Your agreement with us
 
-5.1 Before we store any stock for you, you must sign the Fulfilment Services Agreement. It covers the services, fees, wallets, stock, orders, returns, claims, liability and Recipient data.
+5.1 Before we store any stock for you, you must sign the Fulfilment Services Agreement. It covers the services, fees, wallets, stock, orders, returns, claims, liability and Recipient data.${wording.sellerAgreement}
 
 5.2 Before you receive or hold any stock, you must sign the Fulfilment Partner Agreement. It covers your independent status, verification, storage standards, custody, earnings, payouts, audits, performance and liability.
 
@@ -144,7 +175,7 @@ export function termsOfServiceBody(profile: LegalProfile): string {
 
 11.1 Browsing our public website, using the public tracking page and applying to become a Fulfilment Partner are free.
 
-11.2 Sellers pay a one-off activation fee once they have been verified and have signed the Fulfilment Services Agreement, and then pay fees for the services from a prepaid wallet held for each Storage Country. The amounts, currencies, taxes, deductions, changes and refunds are set out in the Fulfilment Services Agreement and the Fee Schedule.
+11.2 Sellers pay a one-off activation fee once they have been verified and have signed the Fulfilment Services Agreement, and then pay fees for the services from a prepaid wallet held for each Storage Country. The amounts, currencies, taxes, deductions, changes and refunds are set out in the Fulfilment Services Agreement and the Fee Schedule.${wording.sellerFees}
 
 11.3 Wallet top-ups and the activation fee are processed by Stripe. Your card details are handled by Stripe and are never stored by us.
 
