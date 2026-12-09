@@ -13,7 +13,9 @@ export function createAdapter(config: Pick<AppConfig, "DATABASE_URL" | "DB_POOL_
     max: config.DB_POOL_MAX,
     statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
     idle_in_transaction_session_timeout: config.DB_STATEMENT_TIMEOUT_MS * 2,
-    connectionTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 15_000,
+    idleTimeoutMillis: 30_000,
+    keepAlive: true,
   });
 }
 

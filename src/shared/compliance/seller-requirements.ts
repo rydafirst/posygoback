@@ -15,7 +15,7 @@ export const SELLER_REQUIREMENTS: Readonly<Record<SellerRequirementKey, SellerRe
   UK_VAT: {
     key: "UK_VAT",
     label: "UK VAT number",
-    help: "We check this before storing goods for sellers based outside the UK.",
+    help: "We check this before taking in goods from sellers based outside the UK.",
     placeholder: "GB123456789",
     notRequiredLabel: "I'm not registered for UK VAT",
   },
