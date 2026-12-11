@@ -35,10 +35,10 @@ const statusQuery = new ZodValidationPipe(z.enum(SUPPLIER_STATEMENT_STATUSES).op
 const lotsQuery = new ZodValidationPipe(z.object({ countryCode: isoCountryCode.optional(), vendorId: z.string().uuid().optional(), withinDays: z.coerce.number().int().min(0).max(365).default(30) }));
 const VENDOR_LOT_WINDOW_DAYS = 60;
 
-function nextPayoutOn(payoutDay: number, now = new Date()): string {
-  const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), payoutDay));
-  const next = thisMonth > now ? thisMonth : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, payoutDay));
-  return next.toISOString().slice(0, 10);
+const DAY_MS = 86_400_000;
+
+function statementDayAfter(payableAt: Date | null): string | null {
+  return payableAt ? new Date(payableAt.getTime() + DAY_MS).toISOString().slice(0, 10) : null;
 }
 
 @Controller({ path: "vendor/wholesale", version: "1" })
@@ -59,7 +59,7 @@ export class VendorSettlementController {
       countryCode: wholesale.code,
       currency: wholesale.currency,
       owedMinor: Math.max(await this.ledger.openBalance(country.vendorId, wholesale.code), 0),
-      nextPayoutOn: nextPayoutOn(wholesale.settings.payoutDayOfMonth),
+      nextPayoutOn: statementDayAfter(await this.ledger.nextPayableAt(country.vendorId, wholesale.code)),
       payoutAccount: await this.accounts.view(country.vendorId),
       ...(await this.accounts.method(country.vendorId)),
       statements: await this.statements.listForVendor(country.vendorId, wholesale.code),

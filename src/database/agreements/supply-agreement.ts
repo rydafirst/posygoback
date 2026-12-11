@@ -4,11 +4,11 @@ import { LegalProfile } from "./legal-profiles";
 
 export const SUPPLY_AGREEMENT_TITLE = "Wholesale Supply Agreement";
 
-type SupplyTerms = Pick<WholesaleSettings, "settlementDays" | "payoutDayOfMonth">;
+type SupplyTerms = Pick<WholesaleSettings, "settlementDays">;
 
 export function supplyAgreementBody(profile: LegalProfile, terms: SupplyTerms): string {
   const { name, currency, governingLaw, courts, dataProtection } = profile;
-  const { settlementDays, payoutDayOfMonth } = terms;
+  const { settlementDays } = terms;
 
   return `## 1. Parties and electronic signature
 
@@ -38,7 +38,7 @@ export function supplyAgreementBody(profile: LegalProfile, terms: SupplyTerms): 
 
 4.1 The price of each unit is the wholesale price in the accepted purchase order, in ${currency} unless the purchase order states otherwise.
 
-4.2 We pay for each unit once the customer's return period for it has ended. Payments are made on or around day ${payoutDayOfMonth} of each month for units whose return period ended in the month before, with a statement showing units sold, returns and any deductions.
+4.2 We pay for each unit once the customer's return period for it has ended. The day after, we prepare a statement showing the units sold, returns and any deductions, and we pay it once we have checked it.
 
 4.3 By the end of ${settlementDays} days after a delivery is received, we will either pay for every unit from that delivery that is still unsold, or return those units to you at our cost. We choose which.
 

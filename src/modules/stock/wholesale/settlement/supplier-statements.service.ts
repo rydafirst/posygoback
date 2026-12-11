@@ -17,7 +17,6 @@ import { WalletAlertsService } from "../../../finance/wallets/wallet-alerts.serv
 import { StaffAlertsService } from "../../../notifications/staff-alerts.service";
 import { vendorIdOf } from "../../../onboarding/scope";
 import { randomCode } from "../../inbound/references";
-import { WholesaleCountriesService } from "../wholesale-countries.service";
 import { WholesaleEmails } from "../wholesale-emails";
 import { localBankBlocker, localBankSummary } from "./local-bank";
 import { payoutAccountView } from "./supplier-payout-accounts.service";
@@ -31,8 +30,8 @@ export const DETAIL_INCLUDE = {
 export type DetailRow = Prisma.SupplierStatementGetPayload<{ include: typeof DETAIL_INCLUDE }>;
 type SummaryRow = Prisma.SupplierStatementGetPayload<{ include: { vendor: { select: { businessName: true } } } }>;
 
-export function startOfUtcMonth(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+export function startOfUtcDay(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 function statementReference(countryCode: string, periodEnd: Date): string {
@@ -101,21 +100,16 @@ function toDetail(row: DetailRow, includeAccount: boolean): SupplierStatementDet
 export class SupplierStatementsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly countries: WholesaleCountriesService,
     private readonly owners: WalletAlertsService,
     private readonly staffAlerts: StaffAlertsService,
     private readonly audit: AuditService,
   ) {}
 
-  async closeMonth(now: Date = new Date()): Promise<number> {
-    const periodEnd = startOfUtcMonth(now);
+  async closeDue(now: Date = new Date()): Promise<number> {
+    const periodEnd = startOfUtcDay(now);
     const wholesaleCountries = await this.prisma.country.findMany({ where: { commercialModel: "WHOLESALE" }, select: { code: true } });
     let drafted = 0;
     for (const { code } of wholesaleCountries) {
-      const wholesale = await this.countries.require(code);
-      if (now.getUTCDate() < wholesale.settings.payoutDayOfMonth) {
-        continue;
-      }
       const groups = await this.prisma.supplierLedgerEntry.groupBy({
         by: ["vendorId", "currency"],
         where: { countryCode: code, statementId: null, payableAt: { lt: periodEnd } },

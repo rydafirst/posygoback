@@ -166,7 +166,7 @@ export interface VatRegistrationView {
 export interface WholesaleProgrammeView {
   countryCode: string;
   commercialModel: CommercialModel;
-  settings: Pick<WholesaleSettings, "settlementDays" | "payoutDayOfMonth" | "blockedCategories" | "registeredSellersMayFulfil">;
+  settings: Pick<WholesaleSettings, "settlementDays" | "blockedCategories" | "registeredSellersMayFulfil">;
   agreement: RequiredAgreementView | null;
   vatRegistration: VatRegistrationView;
 }

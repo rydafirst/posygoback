@@ -151,6 +151,12 @@ export class SupplierLedgerService {
     });
   }
 
+  async nextPayableAt(vendorId: string, countryCode: string, now: Date = new Date()): Promise<Date | null> {
+    const due = await this.prisma.supplierLedgerEntry.aggregate({ where: { vendorId, countryCode, statementId: null, type: "UNIT_SOLD" }, _min: { payableAt: true } });
+    const first = due._min.payableAt;
+    return first ? new Date(Math.max(first.getTime(), now.getTime())) : null;
+  }
+
   async openBalance(vendorId: string, countryCode: string, client: DatabaseClient = this.prisma): Promise<number> {
     const sum = await client.supplierLedgerEntry.aggregate({ where: { vendorId, countryCode, statementId: null }, _sum: { amountMinor: true } });
     return Number(sum._sum.amountMinor ?? 0n);

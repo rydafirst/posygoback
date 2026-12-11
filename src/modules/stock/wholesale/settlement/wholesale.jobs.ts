@@ -25,7 +25,7 @@ export class WholesaleJobs {
     if (!this.config.JOBS_ENABLED) {
       return;
     }
-    const summary = await this.locks.runExclusive("wholesale-settlement", LOCK_MS, async () => ({ statements: await this.statements.closeMonth(), alerts: await this.deadlines.alertDue() }));
+    const summary = await this.locks.runExclusive("wholesale-settlement", LOCK_MS, async () => ({ statements: await this.statements.closeDue(), alerts: await this.deadlines.alertDue() }));
     if (summary && (summary.statements > 0 || summary.alerts > 0)) {
       this.logger.log(`Wholesale settlement: ${JSON.stringify(summary)}`);
     }

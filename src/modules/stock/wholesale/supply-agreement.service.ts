@@ -28,16 +28,16 @@ export class SupplyAgreementService {
       return {
         countryCode: country.countryCode,
         commercialModel: "FULFILMENT",
-        settings: { settlementDays: 0, payoutDayOfMonth: 1, blockedCategories: [], registeredSellersMayFulfil: false },
+        settings: { settlementDays: 0, blockedCategories: [], registeredSellersMayFulfil: false },
         agreement: null,
         vatRegistration,
       };
     }
-    const { settlementDays, payoutDayOfMonth, blockedCategories, registeredSellersMayFulfil } = wholesale.settings;
+    const { settlementDays, blockedCategories, registeredSellersMayFulfil } = wholesale.settings;
     return {
       countryCode: wholesale.code,
       commercialModel: "WHOLESALE",
-      settings: { settlementDays, payoutDayOfMonth, blockedCategories, registeredSellersMayFulfil },
+      settings: { settlementDays, blockedCategories, registeredSellersMayFulfil },
       agreement: await this.agreementFor(country.vendorId, wholesale.code),
       vatRegistration,
     };

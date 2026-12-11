@@ -111,7 +111,7 @@ export interface SupplierSettlementView {
   countryCode: string;
   currency: string;
   owedMinor: number;
-  nextPayoutOn: string;
+  nextPayoutOn: string | null;
   payoutAccount: SupplierPayoutAccountView | null;
   payoutMethod: SupplierPayoutMethod;
   localBankAvailable: boolean;
