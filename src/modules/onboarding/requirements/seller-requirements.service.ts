@@ -6,7 +6,8 @@ import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
 import type { Prisma } from "../../../generated/prisma/client";
 import { AuditService } from "../../../infrastructure/audit/audit.service";
-import { type CommercialModel, SELLER_REQUIREMENTS, type SaveSellerRequirementsInput, type SellerRequirementsView, sellerRequirementsFor, sellerRequirementsView } from "../../../shared";
+import { sellerModel } from "../../stock/wholesale/seller-model";
+import { SELLER_REQUIREMENTS, type SaveSellerRequirementsInput, type SellerRequirementsView, sellerRequirementsFor, sellerRequirementsView } from "../../../shared";
 
 type Reader = PrismaService | Prisma.TransactionClient;
 
@@ -22,11 +23,12 @@ export class SellerRequirementsService {
   }
 
   async save(principal: AuthPrincipal, country: SellerCountry, input: SaveSellerRequirementsInput, meta: RequestMeta): Promise<SellerRequirementsView> {
-    const needed = new Set(sellerRequirementsFor(country.countryCode, await this.modelOf(this.prisma, country.countryCode)));
+    const needed = new Set(sellerRequirementsFor(country.countryCode, await sellerModel(this.prisma, country.vendorId, country.countryCode)));
     const stray = input.answers.find((answer) => !needed.has(answer.key));
     if (stray) {
       throw Errors.validation({ answers: [`${SELLER_REQUIREMENTS[stray.key].label} isn't needed here`] });
     }
+    await this.assertVerifiedVatUnchanged(country, input);
     await this.prisma.$transaction(async (tx) => {
       for (const answer of input.answers) {
         const value = answer.notRequired ? null : (answer.value ?? null);
@@ -62,13 +64,23 @@ export class SellerRequirementsService {
     }
   }
 
-  private async load(reader: Reader, vendorId: string, countryCode: string): Promise<SellerRequirementsView> {
-    const stored = await reader.vendorCountryRequirement.findMany({ where: { vendorId, countryCode }, select: { key: true, value: true, notRequired: true } });
-    return sellerRequirementsView(countryCode, stored, await this.modelOf(reader, countryCode));
+  private async assertVerifiedVatUnchanged(country: SellerCountry, input: SaveSellerRequirementsInput): Promise<void> {
+    const vat = input.answers.find((answer) => answer.key === "UK_VAT");
+    if (!vat) {
+      return;
+    }
+    const where = { vendorId_countryCode: { vendorId: country.vendorId, countryCode: country.countryCode } };
+    const [entry, stored] = await Promise.all([
+      this.prisma.vendorCountry.findUnique({ where, select: { vatVerifiedAt: true } }),
+      this.prisma.vendorCountryRequirement.findUnique({ where: { vendorId_countryCode_key: { ...where.vendorId_countryCode, key: "UK_VAT" } }, select: { value: true } }),
+    ]);
+    if (entry?.vatVerifiedAt && stored?.value !== vat.value) {
+      throw Errors.validation({ answers: ["We've verified your VAT number. Contact us to change it."] });
+    }
   }
 
-  private async modelOf(reader: Reader, countryCode: string): Promise<CommercialModel> {
-    const country = await reader.country.findUnique({ where: { code: countryCode }, select: { commercialModel: true } });
-    return country?.commercialModel ?? "FULFILMENT";
+  private async load(reader: Reader, vendorId: string, countryCode: string): Promise<SellerRequirementsView> {
+    const stored = await reader.vendorCountryRequirement.findMany({ where: { vendorId, countryCode }, select: { key: true, value: true, notRequired: true } });
+    return sellerRequirementsView(countryCode, stored, await sellerModel(reader, vendorId, countryCode));
   }
 }

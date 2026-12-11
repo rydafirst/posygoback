@@ -25,4 +25,13 @@ export const WholesaleEmails = {
     text: `We've sent ${total} for statement ${reference}. International transfers usually arrive within a few working days. The statement lists every unit it covers.${EMAIL_SIGN_OFF}`,
     action: purchaseOrders(webUrl),
   }),
+  vatRegistrationDecided: (to: string, approved: boolean, reason: string | null, webUrl: string): EmailMessage => ({
+    to,
+    kind: approved ? "wholesale.vat_verified" : "wholesale.vat_rejected",
+    subject: approved ? "Your VAT number is verified" : "We couldn't verify your VAT number",
+    text: approved
+      ? `We've checked your VAT number. You can now send your own stock to our hub, and we'll store, pack and deliver it for you. Add your selling details and send your first shipment from your dashboard.${EMAIL_SIGN_OFF}`
+      : `We couldn't verify your VAT number: ${reason ?? "it didn't match HMRC's records"}. You can correct it and send it again, or keep selling through Posygo's wholesale programme.${EMAIL_SIGN_OFF}`,
+    action: { label: "Open your dashboard", url: `${webUrl}/purchase-orders` },
+  }),
 };

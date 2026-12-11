@@ -5,6 +5,7 @@ import {
   type ChangeCountryStatusInput,
   type CreateCountryInput,
   type PublicCountry,
+  type RegisteredFulfilmentInput,
   type UpdateCountryInput,
   wholesaleSettings,
 } from "../../shared";
@@ -124,6 +125,34 @@ export class CountriesService {
           countryCode: code,
           before: { commercialModel: before.commercialModel },
           after: { commercialModel: updated.commercialModel, reason: input.reason },
+          meta,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  setRegisteredFulfilment(code: string, input: RegisteredFulfilmentInput, actor: AuthPrincipal, meta: RequestMeta): Promise<CountryRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await this.requireForUpdate(code, tx);
+      if (before.commercialModel !== "WHOLESALE") {
+        throw Errors.invalidTransition("Only wholesale countries can let VAT-registered sellers use fulfilment.");
+      }
+      const settings = wholesaleSettings(before.config);
+      if (settings.registeredSellersMayFulfil === input.allowed) {
+        return before;
+      }
+      const updated = await this.countries.update(code, { config: { ...before.config, wholesale: { ...settings, registeredSellersMayFulfil: input.allowed } } }, tx);
+      await this.audit.record(
+        {
+          actor: { userId: actor.userId, role: actor.role },
+          action: "country.registered_fulfilment_changed",
+          resourceType: "country",
+          resourceId: code,
+          countryCode: code,
+          before: { registeredSellersMayFulfil: settings.registeredSellersMayFulfil },
+          after: { registeredSellersMayFulfil: input.allowed, reason: input.reason },
           meta,
         },
         tx,

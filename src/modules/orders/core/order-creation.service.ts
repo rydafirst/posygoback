@@ -11,6 +11,7 @@ import { FeeSchedulesService } from "../../finance/fees/fee-schedules.service";
 import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service";
 import type { PostingResult } from "../../finance/wallets/wallet-ledger.service";
 import type { TradingVendor } from "../../onboarding/vendor-standing.service";
+import { sellerModel } from "../../stock/wholesale/seller-model";
 import { OrderChargesService } from "./order-charges.service";
 import { OrderPlacedNoticesService } from "./order-placed-notices.service";
 import { orderReference } from "./order-references";
@@ -76,8 +77,8 @@ export class OrderCreationService {
   }
 
   private async place(vendorId: string, countryCode: string, actor: OrderActor, source: OrderSource, deliveries: NewDelivery[], owner: StockOwner, requestedWarehouseId?: string): Promise<string[]> {
-    const country = await this.prisma.country.findUniqueOrThrow({ where: { code: countryCode }, select: { name: true, currency: true, config: true, commercialModel: true } });
-    if ((country.commercialModel === "WHOLESALE") !== (owner === "POSYGO")) {
+    const country = await this.prisma.country.findUniqueOrThrow({ where: { code: countryCode }, select: { name: true, currency: true, config: true } });
+    if (((await sellerModel(this.prisma, vendorId, countryCode)) === "WHOLESALE") !== (owner === "POSYGO")) {
       throw Errors.invalidTransition(
         owner === "POSYGO"
           ? `Posygo doesn't hold its own stock in ${country.name}.`

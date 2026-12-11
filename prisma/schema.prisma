@@ -585,6 +585,7 @@ model User {
   purchaseOrdersCreated      PurchaseOrder[]       @relation("PurchaseOrderCreator")
   purchaseOrdersResponded    PurchaseOrder[]       @relation("PurchaseOrderResponder")
   pricesApproved             ProductCountryPrice[] @relation("ProductPriceApprover")
+  vatRegistrationsVerified   VendorCountry[]       @relation("VendorCountryVatVerifier")
 
   @@index([vendorId], map: "users_vendor_idx")
   @@index([partnerId], map: "users_partner_idx")
@@ -784,8 +785,13 @@ model VendorCountry {
   vendorId    String   @map("vendor_id") @db.Uuid
   countryCode String   @map("country_code") @db.Char(2)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  vatRequestedAt    DateTime? @map("vat_requested_at") @db.Timestamptz(6)
+  vatVerifiedAt     DateTime? @map("vat_verified_at") @db.Timestamptz(6)
+  vatVerifiedBy     String?   @map("vat_verified_by") @db.Uuid
+  vatRejectedReason String?   @map("vat_rejected_reason") @db.VarChar(500)
 
   vendor       Vendor                     @relation(fields: [vendorId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "vendor_countries_vendor_id_vendors_id_fk")
+  vatVerifier  User?                      @relation("VendorCountryVatVerifier", fields: [vatVerifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "vendor_countries_vat_verifier_fk")
   country      Country                    @relation(fields: [countryCode], references: [code], onDelete: Restrict, onUpdate: NoAction, map: "vendor_countries_country_code_countries_code_fk")
   requirements VendorCountryRequirement[]
 

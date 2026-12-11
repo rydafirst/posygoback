@@ -63,7 +63,7 @@ export class ReceivingService {
       const lines = await tx.inboundLine.findMany({ where: { inboundId: inbound.id } });
       const counted = this.matchLines(lines, input.lines);
       const receivedAt = new Date();
-      const lotTerms = await this.wholesale.lotTerms(tx, inbound.countryCode, receivedAt);
+      const lotTerms = await this.wholesale.lotTerms(tx, inbound.vendorId, inbound.countryCode, receivedAt);
       await tx.inboundPhoto.createMany({ data: input.photoFileIds.map((fileId) => ({ fileId, inboundId: inbound.id })) });
       if (principal.partnerId) {
         await this.assertWithinDeclared(tx, inbound, lines, counted, input.boxCounts);

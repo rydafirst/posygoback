@@ -154,11 +154,48 @@ export interface PurchaseOrderDetailView extends PurchaseOrderSummaryView {
   actions: PurchaseOrderAction[];
 }
 
+export const VAT_REGISTRATION_STATUSES = ["NONE", "PENDING", "VERIFIED", "REJECTED"] as const;
+export type VatRegistrationStatus = (typeof VAT_REGISTRATION_STATUSES)[number];
+
+export interface VatRegistrationView {
+  status: VatRegistrationStatus;
+  vatNumber: string | null;
+  rejectedReason: string | null;
+}
+
 export interface WholesaleProgrammeView {
   countryCode: string;
   commercialModel: CommercialModel;
-  settings: Pick<WholesaleSettings, "settlementDays" | "payoutDayOfMonth" | "blockedCategories">;
+  settings: Pick<WholesaleSettings, "settlementDays" | "payoutDayOfMonth" | "blockedCategories" | "registeredSellersMayFulfil">;
   agreement: RequiredAgreementView | null;
+  vatRegistration: VatRegistrationView;
+}
+
+export const ukVatNumber = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .transform((value) => value.replace(/\s/g, ""))
+  .pipe(z.string().regex(/^(GB)?(\d{9}|\d{12})$/, "Use your 9-digit UK VAT number, for example GB123456789"));
+
+export const requestVatRegistrationSchema = z.object({ vatNumber: ukVatNumber });
+export type RequestVatRegistrationInput = z.infer<typeof requestVatRegistrationSchema>;
+
+export const decideVatRegistrationSchema = z
+  .object({ approve: z.boolean(), reason: z.string().trim().max(500).optional() })
+  .refine((decision) => decision.approve || (decision.reason?.length ?? 0) >= 10, { message: "Tell the seller why, in at least 10 characters", path: ["reason"] });
+export type DecideVatRegistrationInput = z.infer<typeof decideVatRegistrationSchema>;
+
+export interface VatRegistrationReviewView {
+  vendorId: string;
+  vendorName: string;
+  countryCode: string;
+  vatNumber: string | null;
+  status: VatRegistrationStatus;
+  requestedAt: string;
+  verifiedAt: string | null;
+  recheckDue: boolean;
+  rejectedReason: string | null;
 }
 
 export const PURCHASE_ORDER_LIST_LIMIT = 200;

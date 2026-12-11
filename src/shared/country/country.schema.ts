@@ -151,6 +151,7 @@ export const wholesaleSettingsSchema = z.object({
   payoutDayOfMonth: z.number().int().min(1).max(28).default(1),
   firstOrderMaxUnitsPerProduct: z.number().int().min(1).max(10_000).default(50),
   blockedCategories: z.array(z.enum(WHOLESALE_CATEGORIES)).max(WHOLESALE_CATEGORIES.length).default(DEFAULT_BLOCKED_WHOLESALE_CATEGORIES),
+  registeredSellersMayFulfil: z.boolean().default(false),
 });
 export type WholesaleSettings = z.infer<typeof wholesaleSettingsSchema>;
 
@@ -196,6 +197,9 @@ export const createCountrySchema = z.object({ code: isoCountryCode, name: z.stri
 export const updateCountrySchema = z.object({ name: z.string().min(2).max(80).optional(), config: countryConfigSchema.optional() });
 
 export const changeCommercialModelSchema = z.object({ commercialModel: z.enum(COMMERCIAL_MODELS), reason: z.string().trim().min(3).max(500) });
+
+export const registeredFulfilmentSchema = z.object({ allowed: z.boolean(), reason: z.string().trim().min(3).max(500) });
+export type RegisteredFulfilmentInput = z.infer<typeof registeredFulfilmentSchema>;
 export type ChangeCommercialModelInput = z.infer<typeof changeCommercialModelSchema>;
 
 export const changeCountryStatusSchema = z.object({ status: z.enum(COUNTRY_STATUSES), reason: z.string().min(3).max(500) });

@@ -105,7 +105,7 @@ export class VendorDirectoryService {
         decidedAt: vendor.verification?.decidedAt?.toISOString() ?? null,
       },
       countries: [vendor.countryCode, ...vendor.countries.map((entry) => entry.countryCode).filter((code) => code !== vendor.countryCode)],
-      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements, entry.country.commercialModel)),
+      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements, entry.vatVerifiedAt ? "FULFILMENT" : entry.country.commercialModel)),
       wallet: walletIn(vendor.wallets, vendor.country.currency),
       counts: { products: vendor._count.products, inboundShipments: vendor._count.inboundShipments, orders: vendor._count.orders },
       unitsInStorage: unitsFor(vendor.id),

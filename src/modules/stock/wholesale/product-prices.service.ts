@@ -94,7 +94,7 @@ export class ProductPricesService {
 
   async setForVendor(principal: AuthPrincipal, country: SellerCountry, productId: string, input: ProductCountryPriceInput, meta: RequestMeta): Promise<ProductCountryPriceView> {
     const vendorId = vendorIdOf(principal);
-    const wholesale = await this.countries.require(country.countryCode);
+    const wholesale = await this.countries.requireFor(vendorId, country.countryCode);
     const product = await this.prisma.product.findFirst({ where: { id: productId, vendorId, status: "ACTIVE" }, select: { id: true } });
     if (!product) {
       throw Errors.notFound("Product not found.");

@@ -42,6 +42,7 @@ export class DashboardService {
       taxDeadlines: (c) => db.taxDeadline.count({ where: { status: "OPEN", dueOn: { lte: new Date(Date.now() + TAX_SOON_MS) }, obligation: { active: true, countryCode: c } } }),
       chat: (c) => db.chatThread.count({ where: { waitingSince: { not: null }, countryCode: c } }),
       wholesalePrices: (c) => db.productCountryPrice.count({ where: { approvedAt: null, rejectedReason: null, countryCode: c } }),
+      vatRegistrations: (c) => db.vendorCountry.count({ where: { vatRequestedAt: { not: null }, vatVerifiedAt: null, vatRejectedReason: null, countryCode: c } }),
       supplierStatements: (c) => db.supplierStatement.count({ where: { status: { in: ["DRAFT", "APPROVED"] }, countryCode: c } }),
       settlementDue: (c) =>
         db.stockLot.count({

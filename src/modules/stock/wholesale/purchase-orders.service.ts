@@ -164,7 +164,7 @@ export class PurchaseOrdersService {
   }
 
   async create(principal: AuthPrincipal, input: CreatePurchaseOrderInput, meta: RequestMeta): Promise<PurchaseOrderDetailView> {
-    const wholesale = await this.countries.require(input.countryCode);
+    const wholesale = await this.countries.requireFor(input.vendorId, input.countryCode);
     const added = await this.prisma.vendorCountry.findUnique({ where: { vendorId_countryCode: { vendorId: input.vendorId, countryCode: wholesale.code } }, select: { vendorId: true } });
     if (!added) {
       throw Errors.validation({ vendorId: ["This seller hasn't added this country"] });

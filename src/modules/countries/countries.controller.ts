@@ -2,6 +2,8 @@ import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   changeCommercialModelSchema,
+  registeredFulfilmentSchema,
+  type RegisteredFulfilmentInput,
   changeCountryStatusSchema,
   createCountrySchema,
   updateCountrySchema,
@@ -85,5 +87,16 @@ export class AdminCountriesController {
     @Meta() meta: RequestMeta,
   ) {
     return this.countries.changeCommercialModel(code, input, principal, meta);
+  }
+
+  @RequirePermission("countries.manage")
+  @Post(":code/registered-fulfilment")
+  setRegisteredFulfilment(
+    @Param("code", countryCodeParam) code: string,
+    @Body(new ZodValidationPipe(registeredFulfilmentSchema)) input: RegisteredFulfilmentInput,
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.countries.setRegisteredFulfilment(code, input, principal, meta);
   }
 }

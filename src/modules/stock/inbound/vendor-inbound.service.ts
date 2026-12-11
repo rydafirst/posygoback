@@ -221,7 +221,7 @@ export class VendorInboundService {
       throw Errors.invalidTransition("That warehouse isn't taking deliveries right now. Edit the shipment to choose another.");
     }
     await this.capacity.assertCanAccept(tx, warehouse.id, existing.id);
-    await this.wholesale.assertStillOpen(tx, existing.purchaseOrderId, existing.countryCode);
+    await this.wholesale.assertStillOpen(tx, existing.purchaseOrderId, existing.vendorId, existing.countryCode);
     await this.requirements.assertComplete(tx, existing.vendorId, existing.countryCode);
   }
 

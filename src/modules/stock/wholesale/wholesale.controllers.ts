@@ -12,6 +12,8 @@ import {
   approveProductPriceSchema,
   type CreatePurchaseOrderInput,
   createPurchaseOrderSchema,
+  type DecideVatRegistrationInput,
+  decideVatRegistrationSchema,
   isoCountryCode,
   PRODUCT_PRICE_STATUSES,
   type ProductCountryPriceInput,
@@ -21,12 +23,15 @@ import {
   type StockOfferInput,
   stockOfferSchema,
   purchaseOrderActionSchema,
+  type RequestVatRegistrationInput,
+  requestVatRegistrationSchema,
   type WholesaleReasonInput,
   wholesaleReasonSchema,
 } from "../../../shared";
 import { ProductPricesService } from "./product-prices.service";
 import { type PurchaseOrderFilter, PurchaseOrdersService } from "./purchase-orders.service";
 import { SupplyAgreementService } from "./supply-agreement.service";
+import { VatRegistrationsService } from "./vat-registrations.service";
 
 const uuid = new ParseUUIDPipe({ version: "4" });
 const countryParam = new ZodValidationPipe(isoCountryCode);
@@ -39,7 +44,21 @@ export class VendorWholesaleController {
     private readonly agreements: SupplyAgreementService,
     private readonly productPrices: ProductPricesService,
     private readonly purchaseOrders: PurchaseOrdersService,
+    private readonly registrations: VatRegistrationsService,
   ) {}
+
+  @RequirePermission("vendor.markets.manage")
+  @Post("vat-registration")
+  @HttpCode(HttpStatus.OK)
+  async requestVatRegistration(
+    @Body(new ZodValidationPipe(requestVatRegistrationSchema)) input: RequestVatRegistrationInput,
+    @SelectedCountry() country: SellerCountry,
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Meta() meta: RequestMeta,
+  ) {
+    await this.registrations.request(principal, country, input, meta);
+    return this.agreements.programme(country);
+  }
 
   @RequirePermission("vendor.stock.read")
   @Get()
@@ -120,7 +139,27 @@ export class AdminWholesaleController {
   constructor(
     private readonly productPrices: ProductPricesService,
     private readonly purchaseOrders: PurchaseOrdersService,
+    private readonly registrations: VatRegistrationsService,
   ) {}
+
+  @RequirePermission("wholesale.read")
+  @Get("vat-registrations")
+  vatRegistrations() {
+    return this.registrations.listForAdmin();
+  }
+
+  @RequirePermission("wholesale.manage")
+  @Post("vat-registrations/:vendorId/:country/decision")
+  @HttpCode(HttpStatus.OK)
+  decideVatRegistration(
+    @Param("vendorId", uuid) vendorId: string,
+    @Param("country", countryParam) country: string,
+    @Body(new ZodValidationPipe(decideVatRegistrationSchema)) input: DecideVatRegistrationInput,
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.registrations.decide(principal, vendorId, country, input, meta);
+  }
 
   @RequirePermission("wholesale.read")
   @Get("prices")

@@ -33,6 +33,7 @@ export const STAFF_TOPICS = {
   wholesalePrices: { label: "Wholesale prices to review", href: "/admin/wholesale", permission: "wholesale.manage" },
   supplierStatements: { label: "Supplier statements to approve or pay", href: "/admin/wholesale", permission: "finance.approve" },
   settlementDue: { label: "Wholesale stock nearing its settlement date", href: "/admin/wholesale", permission: "wholesale.manage" },
+  vatRegistrations: { label: "Seller VAT numbers to check", href: "/admin/wholesale", permission: "wholesale.manage" },
 } as const satisfies Record<string, StaffTopic>;
 
 export type StaffTopicKey = keyof typeof STAFF_TOPICS;

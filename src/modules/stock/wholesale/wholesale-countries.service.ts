@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { Errors } from "../../../common/http/app-exception";
 import { type DatabaseClient, PrismaService } from "../../../database/prisma.service";
 import { type CountryConfig, type WholesaleSettings, wholesaleSettings } from "../../../shared";
+import { sellsOwnStock } from "./seller-model";
 
 export interface WholesaleCountry {
   code: string;
@@ -24,6 +25,23 @@ export class WholesaleCountriesService {
 
   async isWholesale(countryCode: string, client: DatabaseClient = this.prisma): Promise<boolean> {
     return (await this.find(countryCode, client)) !== null;
+  }
+
+  async findFor(vendorId: string, countryCode: string, client: DatabaseClient = this.prisma): Promise<WholesaleCountry | null> {
+    const country = await this.find(countryCode, client);
+    return country && !(await sellsOwnStock(client, vendorId, countryCode)) ? country : null;
+  }
+
+  async isWholesaleFor(vendorId: string, countryCode: string, client: DatabaseClient = this.prisma): Promise<boolean> {
+    return (await this.findFor(vendorId, countryCode, client)) !== null;
+  }
+
+  async requireFor(vendorId: string, countryCode: string, client: DatabaseClient = this.prisma): Promise<WholesaleCountry> {
+    const country = await this.findFor(vendorId, countryCode, client);
+    if (!country) {
+      throw Errors.invalidTransition("This seller sells their own stock in this country, so Posygo doesn't buy from them here.");
+    }
+    return country;
   }
 
   async require(countryCode: string, client: DatabaseClient = this.prisma): Promise<WholesaleCountry> {

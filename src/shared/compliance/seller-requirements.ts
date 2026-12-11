@@ -14,13 +14,7 @@ export interface SellerRequirementDefinition {
 }
 
 export const SELLER_REQUIREMENTS: Readonly<Record<SellerRequirementKey, SellerRequirementDefinition>> = {
-  UK_VAT: {
-    key: "UK_VAT",
-    label: "UK VAT number",
-    help: "We check this before taking in goods from sellers based outside the UK.",
-    placeholder: "GB123456789",
-    notRequiredLabel: "I'm not registered for UK VAT",
-  },
+  UK_VAT: { key: "UK_VAT", label: "UK VAT number", help: "We check this before taking in goods from sellers based outside the UK.", placeholder: "GB123456789" },
   LUCID_NUMBER: {
     key: "LUCID_NUMBER",
     label: "German packaging register (LUCID) number",
@@ -109,7 +103,7 @@ export function sellerRequirementsView(countryCode: string, stored: readonly Sto
   const answers = new Map(stored.map((answer) => [answer.key, answer]));
   const requirements = sellerRequirementsFor(countryCode, model).map((key) => {
     const answer = answers.get(key);
-    const notRequired = answer?.notRequired ?? false;
+    const notRequired = (answer?.notRequired ?? false) && SELLER_REQUIREMENTS[key].notRequiredLabel !== undefined;
     const value = answer?.value ?? null;
     return { ...SELLER_REQUIREMENTS[key], value, notRequired, provided: notRequired || Boolean(value) };
   });

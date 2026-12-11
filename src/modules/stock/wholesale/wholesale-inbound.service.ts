@@ -17,7 +17,7 @@ export class WholesaleInboundService {
   constructor(private readonly countries: WholesaleCountriesService) {}
 
   async purchaseOrderFor(client: DatabaseClient, vendorId: string, countryCode: string, input: InboundInput, excludeInboundId: string | null, warehouseId: string): Promise<string | null> {
-    const wholesale = await this.countries.isWholesale(countryCode, client);
+    const wholesale = await this.countries.isWholesaleFor(vendorId, countryCode, client);
     if (!wholesale) {
       if (input.purchaseOrderId) {
         throw Errors.validation({ purchaseOrderId: ["Purchase orders only apply where Posygo buys your stock"] });
@@ -56,9 +56,9 @@ export class WholesaleInboundService {
     return order.id;
   }
 
-  async assertStillOpen(client: DatabaseClient, purchaseOrderId: string | null, countryCode: string): Promise<void> {
+  async assertStillOpen(client: DatabaseClient, purchaseOrderId: string | null, vendorId: string, countryCode: string): Promise<void> {
     if (!purchaseOrderId) {
-      if (await this.countries.isWholesale(countryCode, client)) {
+      if (await this.countries.isWholesaleFor(vendorId, countryCode, client)) {
         throw Errors.invalidTransition("Link this shipment to an accepted purchase order before sending it.");
       }
       return;
@@ -69,8 +69,8 @@ export class WholesaleInboundService {
     }
   }
 
-  async lotTerms(client: DatabaseClient, countryCode: string, receivedAt: Date): Promise<WholesaleLotTerms | null> {
-    const wholesale = await this.countries.find(countryCode, client);
+  async lotTerms(client: DatabaseClient, vendorId: string, countryCode: string, receivedAt: Date): Promise<WholesaleLotTerms | null> {
+    const wholesale = await this.countries.findFor(vendorId, countryCode, client);
     return wholesale ? { owner: "POSYGO", settleBy: new Date(receivedAt.getTime() + wholesale.settings.settlementDays * DAY_MS) } : null;
   }
 }

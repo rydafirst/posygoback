@@ -9,6 +9,7 @@ import type { AcceptAgreementInput, RequiredAgreementView, WholesaleProgrammeVie
 import { LegalDocumentsRepository, toLegalView } from "../../onboarding/agreements/legal-documents.repository";
 import { signatureColumns, toCertificate } from "../../onboarding/agreements/signatures";
 import { vendorIdOf } from "../../onboarding/scope";
+import { VatRegistrationsService } from "./vat-registrations.service";
 import { WholesaleCountriesService } from "./wholesale-countries.service";
 
 @Injectable()
@@ -18,25 +19,33 @@ export class SupplyAgreementService {
     private readonly countries: WholesaleCountriesService,
     private readonly legal: LegalDocumentsRepository,
     private readonly audit: AuditService,
+    private readonly registrations: VatRegistrationsService,
   ) {}
 
   async programme(country: SellerCountry): Promise<WholesaleProgrammeView> {
-    const wholesale = await this.countries.find(country.countryCode);
-    if (!wholesale) {
-      return { countryCode: country.countryCode, commercialModel: "FULFILMENT", settings: { settlementDays: 0, payoutDayOfMonth: 1, blockedCategories: [] }, agreement: null };
+    const [wholesale, vatRegistration] = await Promise.all([this.countries.find(country.countryCode), this.registrations.view(country.vendorId, country.countryCode)]);
+    if (!wholesale || vatRegistration.status === "VERIFIED") {
+      return {
+        countryCode: country.countryCode,
+        commercialModel: "FULFILMENT",
+        settings: { settlementDays: 0, payoutDayOfMonth: 1, blockedCategories: [], registeredSellersMayFulfil: false },
+        agreement: null,
+        vatRegistration,
+      };
     }
-    const { settlementDays, payoutDayOfMonth, blockedCategories } = wholesale.settings;
+    const { settlementDays, payoutDayOfMonth, blockedCategories, registeredSellersMayFulfil } = wholesale.settings;
     return {
       countryCode: wholesale.code,
       commercialModel: "WHOLESALE",
-      settings: { settlementDays, payoutDayOfMonth, blockedCategories },
+      settings: { settlementDays, payoutDayOfMonth, blockedCategories, registeredSellersMayFulfil },
       agreement: await this.agreementFor(country.vendorId, wholesale.code),
+      vatRegistration,
     };
   }
 
   async accept(principal: AuthPrincipal, country: SellerCountry, documentId: string, input: AcceptAgreementInput, meta: RequestMeta): Promise<WholesaleProgrammeView> {
     const vendorId = vendorIdOf(principal);
-    await this.countries.require(country.countryCode);
+    await this.countries.requireFor(vendorId, country.countryCode);
     const latest = await this.legal.latest(country.countryCode, "SUPPLY_AGREEMENT");
     if (!latest) {
       throw Errors.notFound("The supply agreement for this country isn't published yet.");

@@ -20,7 +20,7 @@ export class InboundChargesService {
   ) {}
 
   async estimate(vendorId: string, countryCode: string, input: InboundEstimateInput): Promise<InboundEstimateView> {
-    const wholesale = await this.wholesale.find(countryCode);
+    const wholesale = await this.wholesale.findFor(vendorId, countryCode);
     if (wholesale) {
       return { currency: wholesale.currency, firstShipment: false, stockingMinor: 0, storageMinor: 0, boxesMinor: 0, waivedMinor: 0, totalMinor: 0 };
     }
@@ -30,7 +30,7 @@ export class InboundChargesService {
   }
 
   async chargeOnboarding(tx: Prisma.TransactionClient, principal: AuthPrincipal, existing: InboundRow, postings: PostingResult[]): Promise<Prisma.InboundShipmentUpdateInput> {
-    if (await this.wholesale.isWholesale(existing.countryCode, tx)) {
+    if (await this.wholesale.isWholesaleFor(existing.vendorId, existing.countryCode, tx)) {
       return { status: "SUBMITTED", submittedAt: new Date() };
     }
     const active = await this.fees.active(existing.countryCode, tx);

@@ -30,6 +30,7 @@ import { WholesaleInboundService } from "./wholesale/wholesale-inbound.service";
 import { AdminSettlementController, VendorSettlementController } from "./wholesale/settlement/settlement.controllers";
 import { SettlementDeadlinesService } from "./wholesale/settlement/settlement-deadlines.service";
 import { SupplierLedgerService } from "./wholesale/settlement/supplier-ledger.service";
+import { VatRegistrationsService } from "./wholesale/vat-registrations.service";
 import { SupplierPayoutAccountsService } from "./wholesale/settlement/supplier-payout-accounts.service";
 import { SupplierLocalPayoutsService } from "./wholesale/settlement/supplier-local-payouts.service";
 import { SupplierStatementsService } from "./wholesale/settlement/supplier-statements.service";
@@ -73,6 +74,7 @@ import { HeldStockService } from "./inventory/held-stock.service";
     ProductPricesService,
     PurchaseOrdersService,
     SupplierLedgerService,
+    VatRegistrationsService,
     SupplierPayoutAccountsService,
     SupplierStatementsService,
     SupplierLocalPayoutsService,
