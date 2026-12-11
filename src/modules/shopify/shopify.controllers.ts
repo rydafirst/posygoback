@@ -91,7 +91,7 @@ export class ShopifyFulfilmentController {
     return { received: true };
   }
 
-  @Get("fetch_stock")
+  @Get(["fetch_stock", "fetch_stock.json"])
   fetchStock(@Query("shop") shopDomain: unknown, @Query("sku") sku: unknown) {
     if (!isShopDomain(shopDomain)) {
       throw Errors.notFound();
