@@ -5,7 +5,7 @@ import { startOfUtcDay } from "../../../common/dates";
 import { Errors } from "../../../common/http/app-exception";
 import { PrismaService } from "../../../database/prisma.service";
 import { AuditService } from "../../../infrastructure/audit/audit.service";
-import { acceptsNewVendors, hasPermission, MAX_VENDOR_COUNTRIES, type VendorCountryFiguresView, type VendorCountryView } from "../../../shared";
+import { acceptsNewVendors, type AddVendorCountryInput, hasPermission, MAX_VENDOR_COUNTRIES, offersWholesale, type VendorCountryFiguresView, type VendorCountryView } from "../../../shared";
 import { CountriesRepository } from "../../countries/countries.repository";
 import { VendorCountriesRepository } from "../../countries/vendor-countries.repository";
 import { vendorIdOf } from "../scope";
@@ -23,7 +23,8 @@ export class VendorCountriesService {
     return this.vendorCountries.list(vendorIdOf(principal));
   }
 
-  async add(principal: AuthPrincipal, countryCode: string, meta: RequestMeta): Promise<VendorCountryView[]> {
+  async add(principal: AuthPrincipal, input: AddVendorCountryInput, meta: RequestMeta): Promise<VendorCountryView[]> {
+    const { countryCode, sellingModel } = input;
     const vendorId = vendorIdOf(principal);
     const country = await this.countries.findByCode(countryCode);
     if (!country || !acceptsNewVendors(country.status)) {
@@ -36,8 +37,11 @@ export class VendorCountriesService {
     if (current.length >= MAX_VENDOR_COUNTRIES) {
       throw Errors.validation({ countryCode: [`You can store stock in up to ${MAX_VENDOR_COUNTRIES} countries`] });
     }
+    if (sellingModel === "WHOLESALE" && !offersWholesale(country.commercialModel)) {
+      throw Errors.validation({ sellingModel: [`Posygo doesn't buy stock in ${country.name} yet. Choose fulfilment.`] });
+    }
     await this.prisma.$transaction(async (tx) => {
-      await this.vendorCountries.open(tx, vendorId, [{ code: country.code, currency: country.currency }]);
+      await this.vendorCountries.open(tx, vendorId, [{ code: country.code, currency: country.currency, sellingModel }]);
       await this.audit.record(
         {
           actor: { userId: principal.userId, role: principal.role },
@@ -46,7 +50,7 @@ export class VendorCountriesService {
           resourceId: vendorId,
           vendorId,
           countryCode,
-          after: { countryCode },
+          after: { countryCode, sellingModel },
           meta,
         },
         tx,

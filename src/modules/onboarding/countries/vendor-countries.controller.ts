@@ -25,6 +25,6 @@ export class VendorCountriesController {
   @RequirePermission("vendor.markets.manage")
   @Post()
   add(@Body(new ZodValidationPipe(addVendorCountrySchema)) input: AddVendorCountryInput, @CurrentPrincipal() principal: AuthPrincipal, @Meta() meta: RequestMeta) {
-    return this.countries.add(principal, input.countryCode, meta);
+    return this.countries.add(principal, input, meta);
   }
 }

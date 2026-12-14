@@ -9,12 +9,12 @@ import { AuditService } from "../../../infrastructure/audit/audit.service";
 import type { DecideVatRegistrationInput, RequestVatRegistrationInput, VatRegistrationReviewView, VatRegistrationStatus, VatRegistrationView } from "../../../shared";
 import { WalletAlertsService } from "../../finance/wallets/wallet-alerts.service";
 import { StaffAlertsService } from "../../notifications/staff-alerts.service";
+import { wholesaleTiesBlockingSwitch } from "./seller-model";
 import { WholesaleCountriesService } from "./wholesale-countries.service";
 import { WholesaleEmails } from "./wholesale-emails";
 
 const VAT_KEY = "UK_VAT";
 const RECHECK_AFTER_MS = 365 * 86_400_000;
-const OPEN_PURCHASE_ORDERS = ["DRAFT", "SENT", "ACCEPTED"] as const;
 
 type RegistrationRow = { vatRequestedAt: Date | null; vatVerifiedAt: Date | null; vatRejectedReason: string | null };
 
@@ -77,7 +77,10 @@ export class VatRegistrationsService {
       if (current.status === "PENDING" || current.status === "VERIFIED") {
         throw Errors.invalidTransition(current.status === "PENDING" ? "We're already checking your VAT number." : "Your VAT number is already verified.");
       }
-      await this.assertNoWholesaleTies(tx, country);
+      const blocked = await wholesaleTiesBlockingSwitch(tx, country.vendorId, country.countryCode);
+      if (blocked) {
+        throw Errors.invalidTransition(blocked);
+      }
       await tx.vendorCountryRequirement.upsert({
         where: { vendorId_countryCode_key: { vendorId: country.vendorId, countryCode: country.countryCode, key: VAT_KEY } },
         create: { vendorId: country.vendorId, countryCode: country.countryCode, key: VAT_KEY, value: vatNumber, notRequired: false, updatedBy: principal.userId },
@@ -127,7 +130,9 @@ export class VatRegistrationsService {
       }
       const updated = await tx.vendorCountry.update({
         where,
-        data: input.approve ? { vatVerifiedAt: new Date(), vatVerifiedBy: principal.userId, vatRejectedReason: null } : { vatRejectedReason: input.reason!, vatVerifiedAt: null, vatVerifiedBy: null },
+        data: input.approve
+          ? { vatVerifiedAt: new Date(), vatVerifiedBy: principal.userId, vatRejectedReason: null, commercialModel: "FULFILMENT" }
+          : { vatRejectedReason: input.reason!, vatVerifiedAt: null, vatVerifiedBy: null },
         include: REVIEW_INCLUDE,
       });
       await this.audit.record(
@@ -149,23 +154,5 @@ export class VatRegistrationsService {
       await this.owners.notifyOwner(vendorId, (to, webUrl) => WholesaleEmails.vatRegistrationDecided(to, input.approve, input.reason ?? null, webUrl), "/purchase-orders").catch(() => undefined);
     }
     return reviewView(row.updated, new Date());
-  }
-
-  private async assertNoWholesaleTies(tx: Prisma.TransactionClient, country: SellerCountry): Promise<void> {
-    const [openOrders, ownedStock] = await Promise.all([
-      tx.purchaseOrder.count({ where: { vendorId: country.vendorId, countryCode: country.countryCode, status: { in: [...OPEN_PURCHASE_ORDERS] } } }),
-      tx.stockLot.count({
-        where: {
-          vendorId: country.vendorId,
-          owner: "POSYGO",
-          settledAt: null,
-          warehouse: { countryCode: country.countryCode },
-          OR: [{ quantityAvailable: { gt: 0 } }, { quantityReserved: { gt: 0 } }],
-        },
-      }),
-    ]);
-    if (openOrders > 0 || ownedStock > 0) {
-      throw Errors.invalidTransition("Finish your open purchase orders, and wait until the stock Posygo bought from you has sold or been settled, before switching.");
-    }
   }
 }

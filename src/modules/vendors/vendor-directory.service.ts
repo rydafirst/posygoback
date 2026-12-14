@@ -5,7 +5,17 @@ import type { AuthPrincipal } from "../../common/auth/auth-principal";
 import { Errors } from "../../common/http/app-exception";
 import { PrismaService } from "../../database/prisma.service";
 import type { Prisma, User, VendorVerification, Wallet } from "../../generated/prisma/client";
-import { DIRECTORY_PAGE_SIZE, type DirectoryPage, sellerRequirementsView, type VendorDetailView, type VendorDirectoryQuery, type VendorRowView, vendorStage } from "../../shared";
+import {
+  DIRECTORY_PAGE_SIZE,
+  type DirectoryPage,
+  effectiveSellingModel,
+  offersWholesale,
+  sellerRequirementsView,
+  type VendorDetailView,
+  type VendorDirectoryQuery,
+  type VendorRowView,
+  vendorStage,
+} from "../../shared";
 import { warehouseCountryScope } from "../stock/scope";
 import { vendorSearchWhere, vendorStageWhere } from "./directory-filters";
 import { ProductDirectoryService } from "./product-directory.service";
@@ -105,7 +115,12 @@ export class VendorDirectoryService {
         decidedAt: vendor.verification?.decidedAt?.toISOString() ?? null,
       },
       countries: [vendor.countryCode, ...vendor.countries.map((entry) => entry.countryCode).filter((code) => code !== vendor.countryCode)],
-      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements, entry.vatVerifiedAt ? "FULFILMENT" : entry.country.commercialModel)),
+      sellingDetails: vendor.countries.map((entry) => sellerRequirementsView(entry.countryCode, entry.requirements, effectiveSellingModel(entry.commercialModel, entry.country.commercialModel))),
+      sellingModels: vendor.countries.map((entry) => ({
+        countryCode: entry.countryCode,
+        model: effectiveSellingModel(entry.commercialModel, entry.country.commercialModel),
+        wholesaleOffered: offersWholesale(entry.country.commercialModel),
+      })),
       wallet: walletIn(vendor.wallets, vendor.country.currency),
       counts: { products: vendor._count.products, inboundShipments: vendor._count.inboundShipments, orders: vendor._count.orders },
       unitsInStorage: unitsFor(vendor.id),

@@ -23,8 +23,8 @@ export class SupplyAgreementService {
   ) {}
 
   async programme(country: SellerCountry): Promise<WholesaleProgrammeView> {
-    const [wholesale, vatRegistration] = await Promise.all([this.countries.find(country.countryCode), this.registrations.view(country.vendorId, country.countryCode)]);
-    if (!wholesale || vatRegistration.status === "VERIFIED") {
+    const [wholesale, vatRegistration] = await Promise.all([this.countries.findFor(country.vendorId, country.countryCode), this.registrations.view(country.vendorId, country.countryCode)]);
+    if (!wholesale) {
       return {
         countryCode: country.countryCode,
         commercialModel: "FULFILMENT",

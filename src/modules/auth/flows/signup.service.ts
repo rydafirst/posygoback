@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { acceptsNewVendors, type SignupInput } from "../../../shared";
+import { acceptsNewVendors, type CommercialModel, offersWholesale, type SignupInput } from "../../../shared";
 
 import type { RequestMeta } from "../../../common/auth/auth-principal";
 import { Errors } from "../../../common/http/app-exception";
@@ -40,7 +40,7 @@ export class SignupService {
   async signup(input: SignupInput, meta: RequestMeta): Promise<SignupAccepted> {
     await this.limiter.consume(ATTEMPT_POLICIES.signupPerIp, meta.ip);
     await this.limiter.consume(ATTEMPT_POLICIES.signupPerEmail, input.email);
-    const countries = await this.openCountries(input.countryCodes);
+    const countries = await this.openCountries(input.countryCodes, input.sellingModel);
     const homeCountryCode = countries[0]!.code;
     const passwordHash = await this.passwords.hashNew(input.password);
     const existing = await this.users.findByEmail(input.email);
@@ -87,12 +87,16 @@ export class SignupService {
     return { status: "VERIFICATION_SENT" };
   }
 
-  private async openCountries(codes: readonly string[]): Promise<OpenCountry[]> {
+  private async openCountries(codes: readonly string[], sellingModel: CommercialModel): Promise<OpenCountry[]> {
     const countries = await Promise.all(codes.map((code) => this.countries.findByCode(code)));
     if (countries.some((country) => !country || !acceptsNewVendors(country.status))) {
       throw Errors.countryUnavailable();
     }
-    return countries.map((country) => ({ code: country!.code, currency: country!.currency }));
+    const withoutWholesale = countries.filter((country) => !offersWholesale(country!.commercialModel));
+    if (sellingModel === "WHOLESALE" && withoutWholesale.length > 0) {
+      throw Errors.validation({ sellingModel: [`Posygo only buys stock in some countries. Choose fulfilment, or remove ${withoutWholesale.map((country) => country!.name).join(", ")}.`] });
+    }
+    return countries.map((country) => ({ code: country!.code, currency: country!.currency, sellingModel }));
   }
 }
 

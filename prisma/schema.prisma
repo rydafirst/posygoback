@@ -785,6 +785,7 @@ model VendorCountry {
   vendorId    String   @map("vendor_id") @db.Uuid
   countryCode String   @map("country_code") @db.Char(2)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  commercialModel   CommercialModel @map("commercial_model")
   vatRequestedAt    DateTime? @map("vat_requested_at") @db.Timestamptz(6)
   vatVerifiedAt     DateTime? @map("vat_verified_at") @db.Timestamptz(6)
   vatVerifiedBy     String?   @map("vat_verified_by") @db.Uuid

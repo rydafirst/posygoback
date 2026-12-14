@@ -4,6 +4,7 @@ import type { AccountControlView } from "../access/account-control";
 import type { Role } from "../access/roles";
 import type { SellerRequirementsView } from "../compliance/seller-requirements";
 import type { VerificationStatus } from "../onboarding/verification.schema";
+import type { VendorSellingModelView } from "./vendor-countries";
 
 export const VENDOR_STAGES = ["SIGNED_UP", "VERIFYING", "VERIFIED", "LIVE", "SUSPENDED"] as const;
 export type VendorStage = (typeof VENDOR_STAGES)[number];
@@ -130,4 +131,5 @@ export interface VendorDetailView {
   products: ProductRowView[];
   control: AccountControlView;
   sellingDetails: SellerRequirementsView[];
+  sellingModels: VendorSellingModelView[];
 }

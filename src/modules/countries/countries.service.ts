@@ -14,6 +14,7 @@ import type { AuthPrincipal, RequestMeta } from "../../common/auth/auth-principa
 import { Errors } from "../../common/http/app-exception";
 import { programmeAgreementsFor, standardAgreementsFor } from "../../database/agreements/standard-agreements";
 import { PrismaService } from "../../database/prisma.service";
+import type { Prisma } from "../../generated/prisma/client";
 import { AuditService } from "../../infrastructure/audit/audit.service";
 import { type CountryRecord, CountriesRepository } from "./countries.repository";
 
@@ -103,13 +104,8 @@ export class CountriesService {
       if (before.commercialModel === input.commercialModel) {
         return before;
       }
-      const stockHeld = await tx.stockLot.count({ where: { warehouse: { countryCode: code }, OR: [{ quantityAvailable: { gt: 0 } }, { quantityReserved: { gt: 0 } }] } });
-      if (stockHeld > 0) {
-        throw Errors.invalidTransition("This country still holds stock. Move or return it before changing how the country trades.");
-      }
-      const openOrders = await tx.purchaseOrder.count({ where: { countryCode: code, status: { in: ["DRAFT", "SENT", "ACCEPTED"] } } });
-      if (openOrders > 0) {
-        throw Errors.invalidTransition("Close or cancel this country's open purchase orders first.");
+      if (input.commercialModel === "FULFILMENT") {
+        await this.closeWholesale(code, tx);
       }
       const updated = await this.countries.update(code, { commercialModel: input.commercialModel }, tx);
       if (input.commercialModel === "WHOLESALE") {
@@ -131,6 +127,20 @@ export class CountriesService {
       );
       return updated;
     });
+  }
+
+  private async closeWholesale(code: string, tx: Prisma.TransactionClient): Promise<void> {
+    const posygoStock = await tx.stockLot.count({
+      where: { owner: "POSYGO", settledAt: null, warehouse: { countryCode: code }, OR: [{ quantityAvailable: { gt: 0 } }, { quantityReserved: { gt: 0 } }] },
+    });
+    if (posygoStock > 0) {
+      throw Errors.invalidTransition("Posygo still holds stock it bought in this country. Sell or settle it before stopping wholesale.");
+    }
+    const openOrders = await tx.purchaseOrder.count({ where: { countryCode: code, status: { in: ["DRAFT", "SENT", "ACCEPTED"] } } });
+    if (openOrders > 0) {
+      throw Errors.invalidTransition("Close or cancel this country's open purchase orders first.");
+    }
+    await tx.vendorCountry.updateMany({ where: { countryCode: code, commercialModel: "WHOLESALE" }, data: { commercialModel: "FULFILMENT" } });
   }
 
   setRegisteredFulfilment(code: string, input: RegisteredFulfilmentInput, actor: AuthPrincipal, meta: RequestMeta): Promise<CountryRecord> {

@@ -28,6 +28,7 @@ import { OnboardingEmails } from "../onboarding-emails";
 import { vendorIdOf } from "../scope";
 import { IdentityProviderRegistry } from "./identity-provider";
 import { type VerificationAnswers, type VerificationRecord, VerificationStore } from "./verification.store";
+import { sellerModel } from "../../stock/wholesale/seller-model";
 
 function fieldErrorsOf(error: ZodError): Record<string, string[]> {
   const result: Record<string, string[]> = {};
@@ -161,7 +162,8 @@ export class VendorVerificationService {
     if (!country) {
       throw Errors.notFound();
     }
-    return { countryCode: country.code, commercialModel: country.commercialModel, kyc: country.config.kyc, address: country.config.address };
+    const commercialModel = principal.vendorId ? await sellerModel(this.prisma, principal.vendorId, country.code) : country.commercialModel;
+    return { countryCode: country.code, commercialModel, kyc: country.config.kyc, address: country.config.address };
   }
 
   private async assertOwnFiles(vendorId: string, answers: VerificationAnswers): Promise<void> {
