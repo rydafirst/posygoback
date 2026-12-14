@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 
 import { Errors } from "../../common/http/app-exception";
 import { APP_CONFIG } from "../../config/config.module";
@@ -47,6 +47,8 @@ function hasScopes(granted: string): boolean {
 
 @Injectable()
 export class ShopifyShopsService {
+  private readonly logger = new Logger(ShopifyShopsService.name);
+
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly prisma: PrismaService,
@@ -64,11 +66,7 @@ export class ShopifyShopsService {
       await this.prisma.shopifyShop.upsert({
         where: { shopDomain },
         create: { shopDomain, ...stored },
-        update: {
-          ...stored,
-          uninstalledAt: null,
-          installedAt: existing?.uninstalledAt ? new Date() : undefined,
-        },
+        update: { ...stored, uninstalledAt: null, installedAt: existing?.uninstalledAt ? new Date() : undefined },
       });
     }
     return this.view(shopDomain);
@@ -150,7 +148,8 @@ export class ShopifyShopsService {
         orders.set(node.orderId, { orderName: node.orderName, orderId: node.orderId.split("/").pop() ?? "" });
       }
       return [...orders.values()];
-    } catch {
+    } catch (error) {
+      this.logger.warn(`Couldn't list waiting orders for ${shop.shopDomain}: ${error instanceof Error ? error.message : String(error)}`);
       return [];
     }
   }
@@ -213,7 +212,9 @@ export class ShopifyShopsService {
 
   private translate(error: unknown): Error {
     if (error instanceof ShopifyApiError) {
-      return error.unauthorised ? Errors.invalidTransition("Shopify asked us to sign in again. Reload the app and try once more.") : Errors.invalidTransition(`${error.message} Try again in a minute.`);
+      return error.unauthorised
+        ? Errors.invalidTransition("Shopify asked us to sign in again. Reload the app and try once more.")
+        : Errors.invalidTransition(`${error.message} Try again in a minute.`);
     }
     return error instanceof Error ? error : new Error(String(error));
   }
